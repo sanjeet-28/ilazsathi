@@ -38,16 +38,26 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
   - Only `ACTIVE`, admin-`APPROVED` doctors appear in public search or accept appointments; paid promotion never affects verification.
 - Ran `npx prisma format`, `npx prisma validate`, `npx prisma generate`, `npm run typecheck`, `npm run build`, and `GET /api/v1/health` checks — all passed.
 
+### Phase 3A — Prisma MySQL Connection
+- Installed approved MySQL adapter packages in `backend/`: `@prisma/adapter-mariadb@7.10.1` and `mariadb@3.5.5`.
+- Created reusable Prisma singleton at `backend/src/config/prisma.ts` using `PrismaMariaDb` with `DATABASE_URL` validation, `ilazsathi_db` target check, `connectionLimit: 10`, and `allowPublicKeyRetrieval` for localhost MySQL 8.0.
+- Created read-only connection probe `backend/src/scripts/check-db-connection.ts` (`npm run db:check`).
+- Verified `npx prisma validate`, `npm run typecheck`, `npm run build`, `GET /api/v1/health` (HTTP 200), and `npm run db:check` (connected to `ilazsathi_db`, read-only probe OK).
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, and local `backend/.env` placeholder file.
+- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, and Phase 3A Prisma MySQL connection setup (`db:check` verified against `ilazsathi_db`).
+
+### GitHub Checkpoints
+- **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
+  - Message: `feat: complete project foundation, homepage and database schema`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
-- **Not yet approved / Not installed**: MySQL driver adapter packages (`@prisma/adapter-mariadb@~7.10.1` and `mariadb@^3.5.5`) are proposed and verified compatible, awaiting installation approval.
-- **Not performed**: Filling real local MySQL credentials into `backend/.env`, running the first Prisma migration against `ilazsathi_db`, and creating the initial specialization + admin seed script.
+- **Not performed**: Running the first Prisma migration (`npx prisma migrate dev`) against `ilazsathi_db`, and creating the initial specialization + admin seed script.
 - **Not implemented**: Authentication/session endpoints, document upload, doctor verification APIs, public doctor search API, appointment booking APIs, and role dashboards.
 - **Known audit status**:
   - `frontend/` `npm audit`: 0 vulnerabilities.
