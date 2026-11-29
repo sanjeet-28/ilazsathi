@@ -44,20 +44,29 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Created read-only connection probe `backend/src/scripts/check-db-connection.ts` (`npm run db:check`).
 - Verified `npx prisma validate`, `npm run typecheck`, `npm run build`, `GET /api/v1/health` (HTTP 200), and `npm run db:check` (connected to `ilazsathi_db`, read-only probe OK).
 
+### Phase 3B — Initial Migration Prepared (Not Applied)
+- Inspected `ilazsathi_db` via `information_schema.tables` (0 existing base tables).
+- Generated initial MySQL migration SQL at `backend/prisma/migrations/20261129_init/migration.sql` using `prisma migrate diff` (11 tables, 12 foreign keys, zero destructive statements).
+- **SQL was generated ONLY and has NOT been applied to `ilazsathi_db`.**
+- Verified `npx prisma validate`, `npm run typecheck`, and `npm run build` passed.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, and Phase 3A Prisma MySQL connection setup (`db:check` verified against `ilazsathi_db`).
+- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, Phase 3A Prisma MySQL connection (`db:check` verified), and Phase 3B initial migration SQL generated for review.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
   - Message: `feat: complete project foundation, homepage and database schema`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-29 16:29:22 +0530** — `8c7caa4` (`8c7caa4d45c69cf18ddbc1d1829fb805e87224b1`)
+  - Message: `feat: configure Prisma MySQL connection`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
-- **Not performed**: Running the first Prisma migration (`npx prisma migrate dev`) against `ilazsathi_db`, and creating the initial specialization + admin seed script.
+- **Awaiting approval**: Applying the initial migration (`npx prisma migrate deploy` or `npx prisma migrate dev`) to `ilazsathi_db` and creating/running the initial specialization + admin seed script.
 - **Not implemented**: Authentication/session endpoints, document upload, doctor verification APIs, public doctor search API, appointment booking APIs, and role dashboards.
 - **Known audit status**:
   - `frontend/` `npm audit`: 0 vulnerabilities.
