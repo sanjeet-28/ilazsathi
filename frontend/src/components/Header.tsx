@@ -1,0 +1,112 @@
+import { useEffect, useState } from 'react';
+import logo from '../assets/ilazsathi_logo.png';
+
+export interface HeaderProps {
+  onUpcomingAction: (featureLabel: string) => void;
+}
+
+const NAV_LINKS = [
+  { href: '#top', label: 'Home' },
+  { href: '#find-doctors', label: 'Find Doctors' },
+  { href: '#specialities', label: 'Specialities' },
+  { href: '#help-advice', label: 'Help & Advice' },
+  { href: '#about', label: 'About Us' },
+] as const;
+
+export function Header({ onUpcomingAction }: HeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  return (
+    <header className="site-header">
+      <div className="container header-inner">
+        <a href="#top" className="brand" onClick={() => setMenuOpen(false)}>
+          <img src={logo} alt="ilajsathi.com logo" className="brand-logo" />
+          <div className="brand-text">
+            <span className="brand-name">ilajsathi.com</span>
+            <span className="brand-tagline">Affordable Healthcare for All.</span>
+          </div>
+        </a>
+
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="primary-navigation"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          onClick={() => setMenuOpen((prev) => !prev)}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            {menuOpen ? (
+              <path
+                d="M6 6L18 18M18 6L6 18"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            ) : (
+              <path
+                d="M4 7H20M4 12H20M4 17H20"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            )}
+          </svg>
+        </button>
+
+        <nav
+          id="primary-navigation"
+          className={`header-nav ${menuOpen ? 'header-nav--open' : ''}`}
+          aria-label="Primary navigation"
+        >
+          <ul className="nav-list">
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}>
+                <a
+                  href={link.href}
+                  className="nav-link"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => {
+                setMenuOpen(false);
+                onUpcomingAction('Patient & Doctor Login');
+              }}
+            >
+              Login
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setMenuOpen(false);
+                onUpcomingAction('Register / Join as Doctor');
+              }}
+            >
+              Register / Join as Doctor
+            </button>
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}

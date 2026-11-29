@@ -1,0 +1,54 @@
+# ilajsathi.com — Project Progress
+
+Tagline: Affordable Healthcare for All.
+Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodified) | Prisma 7.10.1
+
+---
+
+## Completed Work
+
+### Phase 0 — Project Foundation
+- Initialized React + Vite + TypeScript frontend (`frontend/`).
+- Initialized Express + TypeScript ESM backend (`backend/`).
+- Installed approved local npm dependencies inside `frontend/` and `backend/`.
+- Created root `.gitignore` and environment example files (`backend/.env.example`, `frontend/.env.example`).
+- Copied `ilazsathi_logo.png` and `ilazsathi_banner.png` into `frontend/src/assets/` while preserving originals in the project root.
+- Implemented and tested `GET /api/v1/health` (HTTP 200, `{"status":"ok","service":"ilajsathi-api"}`).
+
+### Phase 1 — Homepage
+- Implemented responsive medical-blue/white healthcare homepage in `frontend/`.
+- Built modular components and sections: Header (with mobile menu), Hero, Doctor Search (with 6-digit PIN validation and coming-soon feedback), Specialities (8 example categories), Doctor Discovery empty state, How It Works, Help & Advice, About Us, Trust & Verification, Reviews empty state, and Footer.
+- Added accessible upcoming-feature modal interactions for unimplemented auth/onboarding actions.
+- Verified `npm run typecheck` and `npm run build` passed.
+- Note: Desktop/mobile visual browser inspection remains incomplete because Chrome remote debugging was unavailable.
+
+### Phase 2 — Database Architecture
+- Created 11 normalized Prisma models in `backend/prisma/schema.prisma`:
+  `User`, `PatientProfile`, `DoctorProfile`, `Specialization`, `DoctorSpecialization`, `DoctorDocument`, `DoctorVerificationReview`, `DoctorAvailability`, `Appointment`, `AuthSession`, `AdminActivityLog`.
+- Configured Prisma 7 (`backend/prisma.config.ts` and `prisma-client` generator).
+- Created architecture and security documentation:
+  - `backend/docs/DATABASE_DESIGN.md`
+  - `backend/docs/API_DESIGN.md`
+  - `backend/docs/AUTH_SECURITY.md`
+- Confirmed business rules:
+  - New appointments default to `PENDING` and require doctor confirmation.
+  - Patients can cancel up to 12 hours before `scheduledStart`; doctors can cancel with a mandatory `cancellationReason`.
+  - Rejected doctors can update information and resubmit (`REJECTED -> PENDING`) while preserving previous `DoctorVerificationReview` history.
+  - Initial specialization list: General Physician, Dentistry, Dermatology, Cardiology, Orthopaedics, Paediatrics, Gynaecology, Ophthalmology.
+  - Only `ACTIVE`, admin-`APPROVED` doctors appear in public search or accept appointments; paid promotion never affects verification.
+- Ran `npx prisma format`, `npx prisma validate`, `npx prisma generate`, `npm run typecheck`, `npm run build`, and `GET /api/v1/health` checks — all passed.
+
+---
+
+## Current Project Status
+
+### Completed
+- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, and local `backend/.env` placeholder file.
+
+### Pending / Next Steps
+- **Not yet approved / Not installed**: MySQL driver adapter packages (`@prisma/adapter-mariadb@~7.10.1` and `mariadb@^3.5.5`) are proposed and verified compatible, awaiting installation approval.
+- **Not performed**: Filling real local MySQL credentials into `backend/.env`, running the first Prisma migration against `ilazsathi_db`, and creating the initial specialization + admin seed script.
+- **Not implemented**: Authentication/session endpoints, document upload, doctor verification APIs, public doctor search API, appointment booking APIs, and role dashboards.
+- **Known audit status**:
+  - `frontend/` `npm audit`: 0 vulnerabilities.
+  - `backend/` `npm audit`: 3 high-severity transitive dev-dependency advisories (`prisma` -> `@prisma/config` -> `effect <=3.22.0`); no safe non-breaking Prisma 7 fix available yet (no packages modified).

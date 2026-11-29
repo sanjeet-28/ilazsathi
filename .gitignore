@@ -4,6 +4,7 @@ node_modules/
 # Build outputs
 dist/
 build/
+backend/src/generated/
 
 # Environment variables (never ignore .env.example)
 .env

@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum DoctorDocumentType {
+  MEDICAL_REGISTRATION_CERT
+  DEGREE_CERTIFICATE
+  GOVERNMENT_ID
+  OTHER
+}
+
+enum DocumentReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum AdminActionType {
+  DOCTOR_APPROVED
+  DOCTOR_REJECTED
+  DOCTOR_SUSPENDED
+  DOCTOR_REACTIVATED
+  DOCUMENT_REVIEWED
+  OTHER
+}
+
+model User {
+  id              String        @id @default(uuid()) @db.VarChar(36)
+  email           String        @unique @db.VarChar(255)
+  passwordHash    String        @db.VarChar(255)
+  role            UserRole
+  accountStatus   AccountStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  patientProfile      PatientProfile?
+  doctorProfile       DoctorProfile?
+  authSessions        AuthSession[]
+  verificationReviews DoctorVerificationReview[]
+  adminActivityLogs   AdminActivityLog[]
+
+  @@index([role, accountStatus])
+}
+
+model PatientProfile {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    String   @unique @db.VarChar(36)
+  fullName  String   @db.VarChar(150)
+  phone     String   @db.VarChar(20)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+}
+
+model DoctorProfile {
+  id                      String             @id @default(uuid()) @db.VarChar(36)
+  userId                  String             @unique @db.VarChar(36)
+  fullName                String             @db.VarChar(150)
+  qualification           String             @db.VarChar(255)
+  registrationNumber      String             @db.VarChar(100)
+  registrationCouncil     String             @db.VarChar(150)
+  experienceYears         Int                @db.UnsignedInt
+  bio                     String?            @db.Text
+  consultationFee         Decimal?           @db.Decimal(10, 2)
+  consultationDurationMin Int                @default(15) @db.UnsignedSmallInt
+  city                    String             @db.VarChar(100)
+  area                    String             @db.VarChar(150)
+  pinCode                 String             @db.VarChar(10)
+  verificationStatus      VerificationStatus @default(PENDING)
+  lastSubmittedAt         DateTime           @default(now())
+  verifiedAt              DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specializations     DoctorSpecialization[]
+  documents           DoctorDocument[]
+  verificationReviews DoctorVerificationReview[]
+  availabilities      DoctorAvailability[]
+  appointments        Appointment[]
+
+  @@unique([registrationNumber, registrationCouncil])
+  @@index([verificationStatus, city])
+  @@index([verificationStatus, pinCode])
+  @@index([verificationStatus, fullName])
+  @@index([verificationStatus, lastSubmittedAt])
+  @@index([city, area])
+}
+
+model Specialization {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  name      String   @unique @db.VarChar(120)
+  slug      String   @unique @db.VarChar(120)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  doctors DoctorSpecialization[]
+}
+
+model DoctorSpecialization {
+  doctorId         String   @db.VarChar(36)
+  specializationId String   @db.VarChar(36)
+  createdAt        DateTime @default(now())
+
+  doctor         DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  specialization Specialization @relation(fields: [specializationId], references: [id], onDelete: Restrict)
+
+  @@id([doctorId, specializationId])
+  @@index([specializationId])
+}
+
+model DoctorDocument {
+  id               String               @id @default(uuid()) @db.VarChar(36)
+  doctorId         String               @db.VarChar(36)
+  documentType     DoctorDocumentType
+  originalFilename String               @db.VarChar(255)
+  storageKey       String               @unique @db.VarChar(255)
+  mimeType         String               @db.VarChar(100)
+  fileSizeBytes    Int                  @db.UnsignedInt
+  reviewStatus     DocumentReviewStatus @default(PENDING)
+  uploadedAt       DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, documentType])
+  @@index([reviewStatus])
+}
+
+model DoctorVerificationReview {
+  id          String             @id @default(uuid()) @db.VarChar(36)
+  doctorId    String             @db.VarChar(36)
+  adminUserId String             @db.VarChar(36)
+  decision    VerificationStatus
+  notes       String?            @db.Text
+  decidedAt   DateTime           @default(now())
+
+  doctor          DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  reviewedByAdmin User          @relation(fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, decidedAt])
+  @@index([adminUserId])
+}
+
+model DoctorAvailability {
+  id              String   @id @default(uuid()) @db.VarChar(36)
+  doctorId        String   @db.VarChar(36)
+  dayOfWeek       Int      @db.UnsignedTinyInt
+  startTime       String   @db.VarChar(5)
+  endTime         String   @db.VarChar(5)
+  slotDurationMin Int      @default(15) @db.UnsignedSmallInt
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, dayOfWeek, isActive])
+}
+
+model Appointment {
+  id                 String            @id @default(uuid()) @db.VarChar(36)
+  patientId          String            @db.VarChar(36)
+  doctorId           String            @db.VarChar(36)
+  scheduledStart     DateTime
+  scheduledEnd       DateTime
+  status             AppointmentStatus @default(PENDING)
+  patientNote        String?           @db.VarChar(500)
+  cancellationReason String?           @db.VarChar(500)
+  cancelledByRole    UserRole?
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  completedAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor  DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, scheduledStart, status])
+  @@index([patientId, scheduledStart, status])
+  @@index([status, scheduledStart])
+}
+
+model AuthSession {
+  id               String    @id @default(uuid()) @db.VarChar(36)
+  userId           String    @db.VarChar(36)
+  refreshTokenHash String    @unique @db.VarChar(255)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  userAgent        String?   @db.VarChar(255)
+  ipAddress        String?   @db.VarChar(45)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model AdminActivityLog {
+  id           String          @id @default(uuid()) @db.VarChar(36)
+  adminUserId  String          @db.VarChar(36)
+  action       AdminActionType
+  targetEntity String          @db.VarChar(80)
+  targetId     String          @db.VarChar(36)
+  summary      String          @db.VarChar(500)
+  metadata     Json?
+  createdAt    DateTime        @default(now())
+
+  adminUser User @relation(fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([adminUserId, createdAt])
+  @@index([targetEntity, targetId])
+}
