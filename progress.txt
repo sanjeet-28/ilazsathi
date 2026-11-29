@@ -49,6 +49,7 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Generated initial MySQL migration SQL at `backend/prisma/migrations/20261129_init/migration.sql` using `prisma migrate diff` (11 tables, 12 foreign keys, zero destructive statements).
 - **SQL was generated ONLY and has NOT been applied to `ilazsathi_db`.**
 - Verified `npx prisma validate`, `npm run typecheck`, and `npm run build` passed.
+- Preflight checks passed: created `backend/prisma/migrations/migration_lock.toml` (`provider = "mysql"`), confirmed `migration.sql` creates all 11 tables with zero destructive statements, and reconfirmed `ilazsathi_db` has 0 base tables. Ready for `npx prisma migrate deploy` upon approval.
 
 ---
 
@@ -63,6 +64,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 - **2026-11-29 16:29:22 +0530** — `8c7caa4` (`8c7caa4d45c69cf18ddbc1d1829fb805e87224b1`)
   - Message: `feat: configure Prisma MySQL connection`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-29 16:33:38 +0530** — `8efcb33` (`8efcb3341ddb2668d43198f6e3cb2a02d642c09b`)
+  - Message: `feat: prepare initial MySQL migration`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
