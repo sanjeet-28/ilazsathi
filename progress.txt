@@ -47,16 +47,22 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 ### Phase 3B — Initial Migration Prepared (Not Applied)
 - Inspected `ilazsathi_db` via `information_schema.tables` (0 existing base tables).
 - Generated initial MySQL migration SQL at `backend/prisma/migrations/20261129_init/migration.sql` using `prisma migrate diff` (11 tables, 12 foreign keys, zero destructive statements).
-- **SQL was generated ONLY and has NOT been applied to `ilazsathi_db`.**
 - Verified `npx prisma validate`, `npm run typecheck`, and `npm run build` passed.
-- Preflight checks passed: created `backend/prisma/migrations/migration_lock.toml` (`provider = "mysql"`), confirmed `migration.sql` creates all 11 tables with zero destructive statements, and reconfirmed `ilazsathi_db` has 0 base tables. Ready for `npx prisma migrate deploy` upon approval.
+- Preflight checks passed: created `backend/prisma/migrations/migration_lock.toml` (`provider = "mysql"`), confirmed `migration.sql` creates all 11 tables with zero destructive statements, and reconfirmed `ilazsathi_db` had 0 base tables.
+
+### Phase 3C — Initial MySQL Migration Applied
+- Executed `npx prisma migrate deploy` against `ilazsathi_db`; migration `20261129_init` applied cleanly.
+- Verified `npx prisma migrate status` reports *"Database schema is up to date!"*.
+- Verified via `information_schema` that all 12 tables exist (11 application tables + `_prisma_migrations`) and all 12 foreign-key constraints are present.
+- Verified `npx prisma validate`, `npm run typecheck`, `npm run build`, `npm run db:check`, and `GET /api/v1/health` (HTTP 200) all pass.
+- Confirmed 0 records inserted (`User`: 0, `Specialization`: 0; no seed data or admin account created).
 
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, Phase 3A Prisma MySQL connection (`db:check` verified), and Phase 3B initial migration SQL generated for review.
+- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, Phase 3A Prisma MySQL connection, Phase 3B migration SQL & preflight, and Phase 3C initial MySQL migration applied to `ilazsathi_db`.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
@@ -68,9 +74,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **2026-11-29 16:33:38 +0530** — `8efcb33` (`8efcb3341ddb2668d43198f6e3cb2a02d642c09b`)
   - Message: `feat: prepare initial MySQL migration`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-29 16:43:27 +0530** — `7a03bda` (`7a03bda5a1f5e5aac6d32071a380ab5d56ae71e4`)
+  - Message: `chore: add migration lock and preflight status`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
-- **Awaiting approval**: Applying the initial migration (`npx prisma migrate deploy` or `npx prisma migrate dev`) to `ilazsathi_db` and creating/running the initial specialization + admin seed script.
+- **Next phase**: Create specialization & initial admin seed script (`backend/prisma/seed.ts`) and implement authentication/session endpoints (`PATIENT`, `DOCTOR`, `ADMIN`).
 - **Not implemented**: Authentication/session endpoints, document upload, doctor verification APIs, public doctor search API, appointment booking APIs, and role dashboards.
 - **Known audit status**:
   - `frontend/` `npm audit`: 0 vulnerabilities.
