@@ -1,10 +1,10 @@
 import { SectionHeading } from '../components/SectionHeading';
 
 export interface FindDoctorSectionProps {
-  onUpcomingAction: (featureLabel: string) => void;
+  onDoctorJoin: () => void;
 }
 
-export function FindDoctorSection({ onUpcomingAction }: FindDoctorSectionProps) {
+export function FindDoctorSection({ onDoctorJoin }: FindDoctorSectionProps) {
   return (
     <section id="find-doctors" className="section section--tint">
       <div className="container">
@@ -19,20 +19,16 @@ export function FindDoctorSection({ onUpcomingAction }: FindDoctorSectionProps) 
           <h3>Verified Doctor Listings Will Appear Here</h3>
           <p>
             To protect patient trust, <strong>only admin-approved doctors</strong> will be listed on
-            ilajsathi.com. Doctor onboarding and manual credential verification are scheduled for the
-            upcoming backend phases, so no live profiles are displayed yet.
+            ilajsathi.com. Doctors can register now; manual credential verification and public
+            search will be connected in the upcoming modules.
           </p>
 
           <div className="empty-state-actions">
             <a href="#doctor-search" className="btn btn-outline">
               Preview Search Panel
             </a>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onUpcomingAction('Doctor Registration & Verification')}
-            >
-              Doctor Registration (Coming Soon)
+            <button type="button" className="btn btn-primary" onClick={onDoctorJoin}>
+              Register as Doctor
             </button>
           </div>
         </div>

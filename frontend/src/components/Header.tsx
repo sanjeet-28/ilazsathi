@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import logo from '../assets/ilazsathi_logo.png';
-
-export interface HeaderProps {
-  onUpcomingAction: (featureLabel: string) => void;
-}
+import { useAuth } from '../context/AuthContext';
+import { getDashboardPathForRole } from '../types/auth';
 
 const NAV_LINKS = [
-  { href: '#top', label: 'Home' },
-  { href: '#find-doctors', label: 'Find Doctors' },
-  { href: '#specialities', label: 'Specialities' },
-  { href: '#help-advice', label: 'Help & Advice' },
-  { href: '#about', label: 'About Us' },
+  { href: '/#top', label: 'Home' },
+  { href: '/#find-doctors', label: 'Find Doctors' },
+  { href: '/#specialities', label: 'Specialities' },
+  { href: '/#help-advice', label: 'Help & Advice' },
+  { href: '/#about', label: 'About Us' },
 ] as const;
 
-export function Header({ onUpcomingAction }: HeaderProps) {
+export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -26,16 +27,22 @@ export function Header({ onUpcomingAction }: HeaderProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  async function handleLogout() {
+    setMenuOpen(false);
+    await logout();
+    navigate('/login', { replace: true });
+  }
+
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <a href="#top" className="brand" onClick={() => setMenuOpen(false)}>
+        <Link to="/" className="brand" onClick={() => setMenuOpen(false)}>
           <img src={logo} alt="ilajsathi.com logo" className="brand-logo" />
           <div className="brand-text">
             <span className="brand-name">ilajsathi.com</span>
             <span className="brand-tagline">Affordable Healthcare for All.</span>
           </div>
-        </a>
+        </Link>
 
         <button
           type="button"
@@ -84,26 +91,48 @@ export function Header({ onUpcomingAction }: HeaderProps) {
           </ul>
 
           <div className="header-actions">
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => {
-                setMenuOpen(false);
-                onUpcomingAction('Patient & Doctor Login');
-              }}
-            >
-              Login
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setMenuOpen(false);
-                onUpcomingAction('Register / Join as Doctor');
-              }}
-            >
-              Register / Join as Doctor
-            </button>
+            {user ? (
+              <>
+                <Link
+                  to={getDashboardPathForRole(user.role)}
+                  className="btn btn-outline"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Dashboard
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleLogout}
+                >
+                  Log Out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="btn btn-outline"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/register/patient"
+                  className="btn btn-ghost"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Register
+                </Link>
+                <Link
+                  to="/register/doctor"
+                  className="btn btn-primary"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Join as Doctor
+                </Link>
+              </>
+            )}
           </div>
         </nav>
       </div>

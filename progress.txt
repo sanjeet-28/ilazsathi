@@ -83,12 +83,20 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Verified via read-only queries: 8 active specialities (`General Physician`, `Dentistry`, `Dermatology`, `Cardiology`, `Orthopaedics`, `Paediatrics`, `Gynaecology`, `Ophthalmology`), 1 `ACTIVE` `ADMIN` user with Argon2id password hash, and 0 patient/doctor/appointment/session/log records.
 - Verified `npm test` (11/11), `npm run typecheck`, `npm run build`, `npm run db:check`, `npx prisma migrate status`, and `GET /api/v1/health` (HTTP 200) all passed.
 
+### Phase 5 — Frontend Authentication Integration
+- Installed `react-router@8.5.3` locally in `frontend/`.
+- Added public `GET /api/v1/specializations` endpoint in `backend/src/modules/specializations/specializations.routes.ts` returning the 8 active specializations.
+- Implemented `frontend/src/types/auth.ts`, `frontend/src/services/apiClient.ts` (in-memory access token, `credentials: 'include'`, single-flight `/auth/refresh`, single 401 retry), `frontend/src/services/authService.ts`, and `frontend/src/context/AuthContext.tsx`.
+- Implemented `ProtectedRoute` & `PublicOnlyRoute`, `HomePage`, `LoginPage`, `RegisterPatientPage`, `RegisterDoctorPage` (loading live specializations), `PatientDashboardPage`, `DoctorDashboardPage`, and `AdminDashboardPage`.
+- Updated `Header`, `Footer`, `HeroSection`, and `FindDoctorSection` to use real `react-router` links and role-aware navigation.
+- Verified backend tests (11/11), backend & frontend `typecheck` & `build`, and `GET /api/v1/specializations` (HTTP 200, 8 items).
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C authentication & security audit, and Phase 4D initial database seed (`8` specialities + `1` `ADMIN` account).
+- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C/4D auth + security audit + initial DB seed, and Phase 5 frontend authentication & role dashboards.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

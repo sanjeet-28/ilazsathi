@@ -1,10 +1,10 @@
 import banner from '../assets/ilazsathi_banner.png';
 
 export interface HeroSectionProps {
-  onUpcomingAction: (featureLabel: string) => void;
+  onDoctorJoin: () => void;
 }
 
-export function HeroSection({ onUpcomingAction }: HeroSectionProps) {
+export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   return (
     <section id="top" className="hero-section">
       <div className="container hero-grid">
@@ -16,8 +16,8 @@ export function HeroSection({ onUpcomingAction }: HeroSectionProps) {
             doctors and explore healthcare services.
           </p>
           <p className="hero-context">
-            Explore specialities, learn how verified doctor listings will work, and prepare for
-            upcoming appointment booking on a clean, patient-first platform.
+            Explore specialities, create your patient or doctor account, and prepare for upcoming
+            verified doctor listings and appointment booking.
           </p>
 
           <div className="hero-actions">
@@ -27,12 +27,8 @@ export function HeroSection({ onUpcomingAction }: HeroSectionProps) {
             <a href="#specialities" className="btn btn-outline">
               Explore Specialities
             </a>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => onUpcomingAction('Doctor Onboarding & Registration')}
-            >
-              Join as a Doctor (Coming Soon)
+            <button type="button" className="btn btn-ghost" onClick={onDoctorJoin}>
+              Join as a Doctor
             </button>
           </div>
         </div>

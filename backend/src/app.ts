@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
 import { AppError } from './utils/errors.js';
 import type { JwtConfig } from './utils/tokens.js';
 
@@ -51,6 +52,8 @@ export function createApp(config: AppConfig): express.Express {
       refreshTokenTtlDays: config.refreshTokenTtlDays ?? 7,
     }),
   );
+
+  app.use('/api/v1/specializations', createSpecializationsRouter());
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({

@@ -1,10 +1,7 @@
+import { Link } from 'react-router';
 import logo from '../assets/ilazsathi_logo.png';
 
-export interface FooterProps {
-  onUpcomingAction: (featureLabel: string) => void;
-}
-
-export function Footer({ onUpcomingAction }: FooterProps) {
+export function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -28,16 +25,16 @@ export function Footer({ onUpcomingAction }: FooterProps) {
           <h3>Explore</h3>
           <ul>
             <li>
-              <a href="#top">Home</a>
+              <a href="/#top">Home</a>
             </li>
             <li>
-              <a href="#find-doctors">Find Doctors</a>
+              <a href="/#find-doctors">Find Doctors</a>
             </li>
             <li>
-              <a href="#specialities">Specialities</a>
+              <a href="/#specialities">Specialities</a>
             </li>
             <li>
-              <a href="#how-it-works">How It Works</a>
+              <a href="/#how-it-works">How It Works</a>
             </li>
           </ul>
         </div>
@@ -46,37 +43,28 @@ export function Footer({ onUpcomingAction }: FooterProps) {
           <h3>Platform</h3>
           <ul>
             <li>
-              <a href="#about">About Us</a>
+              <a href="/#about">About Us</a>
             </li>
             <li>
-              <a href="#help-advice">Help &amp; Advice</a>
+              <a href="/#help-advice">Help &amp; Advice</a>
             </li>
             <li>
-              <a href="#trust">Doctor Verification</a>
+              <a href="/#trust">Doctor Verification</a>
             </li>
           </ul>
         </div>
 
         <div className="footer-col">
-          <h3>Accounts (Upcoming)</h3>
+          <h3>Accounts</h3>
           <ul>
             <li>
-              <button
-                type="button"
-                className="footer-link-btn"
-                onClick={() => onUpcomingAction('Patient Account Registration & Login')}
-              >
-                Patient Account (Coming Soon)
-              </button>
+              <Link to="/login">Sign In</Link>
             </li>
             <li>
-              <button
-                type="button"
-                className="footer-link-btn"
-                onClick={() => onUpcomingAction('Doctor Registration & Verification')}
-              >
-                Doctor Registration (Coming Soon)
-              </button>
+              <Link to="/register/patient">Patient Registration</Link>
+            </li>
+            <li>
+              <Link to="/register/doctor">Doctor Registration</Link>
             </li>
           </ul>
         </div>

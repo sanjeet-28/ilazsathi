@@ -1,0 +1,435 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Footer } from '../components/Footer';
+import { Header } from '../components/Header';
+import { useAuth } from '../context/AuthContext';
+import { ApiClientError } from '../services/apiClient';
+import { fetchSpecializationsRequest } from '../services/authService';
+import { getDashboardPathForRole, type SpecializationDto } from '../types/auth';
+
+export function RegisterDoctorPage() {
+  const { registerDoctor } = useAuth();
+  const navigate = useNavigate();
+
+  const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
+  const [specsLoading, setSpecsLoading] = useState(true);
+  const [specsError, setSpecsError] = useState('');
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [qualification, setQualification] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [registrationCouncil, setRegistrationCouncil] = useState('');
+  const [experienceYears, setExperienceYears] = useState('0');
+  const [consultationDurationMin, setConsultationDurationMin] = useState('15');
+  const [consultationFee, setConsultationFee] = useState('');
+  const [city, setCity] = useState('');
+  const [area, setArea] = useState('');
+  const [pinCode, setPinCode] = useState('');
+  const [bio, setBio] = useState('');
+  const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
+
+  const [errorMessage, setErrorMessage] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchSpecializationsRequest()
+      .then((items) => {
+        if (active) {
+          setSpecializations(items);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSpecsError('Unable to load specializations from the server.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSpecsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function toggleSpecialization(id: string) {
+    setSelectedSpecIds((prev) => {
+      if (prev.includes(id)) {
+        return prev.filter((item) => item !== id);
+      }
+      if (prev.length >= 5) {
+        return prev;
+      }
+      return [...prev, id];
+    });
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage('');
+    setFieldErrors({});
+
+    if (fullName.trim().length < 2) {
+      setErrorMessage('Full name must be at least 2 characters.');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
+    if (
+      password.length < 8 ||
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password)
+    ) {
+      setErrorMessage(
+        'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
+      );
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMessage('Password and confirm password do not match.');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(pinCode.trim())) {
+      setErrorMessage('PIN Code must be a 6-digit number.');
+      return;
+    }
+
+    if (selectedSpecIds.length === 0) {
+      setErrorMessage('Please select at least one specialization (maximum 5).');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const feeNumber = consultationFee.trim() ? Number(consultationFee.trim()) : undefined;
+      const user = await registerDoctor({
+        email: email.trim().toLowerCase(),
+        password,
+        fullName: fullName.trim(),
+        qualification: qualification.trim(),
+        registrationNumber: registrationNumber.trim(),
+        registrationCouncil: registrationCouncil.trim(),
+        experienceYears: Number(experienceYears),
+        consultationDurationMin: Number(consultationDurationMin),
+        ...(feeNumber !== undefined && !Number.isNaN(feeNumber)
+          ? { consultationFee: feeNumber }
+          : {}),
+        ...(bio.trim() ? { bio: bio.trim() } : {}),
+        city: city.trim(),
+        area: area.trim(),
+        pinCode: pinCode.trim(),
+        specializationIds: selectedSpecIds,
+      });
+      navigate(getDashboardPathForRole(user.role), { replace: true });
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.message);
+        if (err.fieldErrors) setFieldErrors(err.fieldErrors);
+      } else {
+        setErrorMessage('Doctor registration failed. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <Header />
+
+      <main className="auth-main">
+        <div className="container">
+          <div className="auth-card auth-card--wide">
+            <div className="auth-card-header">
+              <p className="section-eyebrow">Doctor Onboarding</p>
+              <h1>Register as a Doctor</h1>
+              <p>
+                New doctor profiles start as <strong>PENDING</strong> and require administrator
+                verification before appearing in public search.
+              </p>
+            </div>
+
+            {errorMessage && (
+              <div className="form-feedback form-feedback--error" role="alert">
+                {errorMessage}
+              </div>
+            )}
+
+            <form className="auth-form" onSubmit={handleSubmit} noValidate>
+              <div className="form-grid-2">
+                <div className="field-group">
+                  <label htmlFor="doc-fullName">Full Name</label>
+                  <input
+                    id="doc-fullName"
+                    type="text"
+                    placeholder="Dr. Full Name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.fullName?.[0] && (
+                    <span className="field-error">{fieldErrors.fullName[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-email">Email Address</label>
+                  <input
+                    id="doc-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="doctor@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.email?.[0] && (
+                    <span className="field-error">{fieldErrors.email[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-password">Password</label>
+                  <input
+                    id="doc-password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Min 8 chars, upper, lower & number"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.password?.[0] && (
+                    <span className="field-error">{fieldErrors.password[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-confirmPassword">Confirm Password</label>
+                  <input
+                    id="doc-confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Re-enter password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-qualification">Qualification</label>
+                  <input
+                    id="doc-qualification"
+                    type="text"
+                    placeholder="e.g., MBBS, MD"
+                    value={qualification}
+                    onChange={(e) => setQualification(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.qualification?.[0] && (
+                    <span className="field-error">{fieldErrors.qualification[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-experience">Experience (Years)</label>
+                  <input
+                    id="doc-experience"
+                    type="number"
+                    min={0}
+                    max={70}
+                    value={experienceYears}
+                    onChange={(e) => setExperienceYears(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.experienceYears?.[0] && (
+                    <span className="field-error">{fieldErrors.experienceYears[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-regNumber">Medical Registration Number</label>
+                  <input
+                    id="doc-regNumber"
+                    type="text"
+                    placeholder="Registration number"
+                    value={registrationNumber}
+                    onChange={(e) => setRegistrationNumber(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.registrationNumber?.[0] && (
+                    <span className="field-error">{fieldErrors.registrationNumber[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-regCouncil">Registration Council</label>
+                  <input
+                    id="doc-regCouncil"
+                    type="text"
+                    placeholder="e.g., National Medical Commission"
+                    value={registrationCouncil}
+                    onChange={(e) => setRegistrationCouncil(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.registrationCouncil?.[0] && (
+                    <span className="field-error">{fieldErrors.registrationCouncil[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-city">City</label>
+                  <input
+                    id="doc-city"
+                    type="text"
+                    placeholder="City"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.city?.[0] && (
+                    <span className="field-error">{fieldErrors.city[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-area">Area / Locality</label>
+                  <input
+                    id="doc-area"
+                    type="text"
+                    placeholder="Area or locality"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.area?.[0] && (
+                    <span className="field-error">{fieldErrors.area[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-pinCode">PIN Code</label>
+                  <input
+                    id="doc-pinCode"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit PIN"
+                    value={pinCode}
+                    onChange={(e) => setPinCode(e.target.value)}
+                    required
+                  />
+                  {fieldErrors.pinCode?.[0] && (
+                    <span className="field-error">{fieldErrors.pinCode[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-duration">Consultation Duration (Minutes)</label>
+                  <input
+                    id="doc-duration"
+                    type="number"
+                    min={5}
+                    max={120}
+                    value={consultationDurationMin}
+                    onChange={(e) => setConsultationDurationMin(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-fee">Consultation Fee (Optional, INR)</label>
+                  <input
+                    id="doc-fee"
+                    type="number"
+                    min={0}
+                    placeholder="Optional"
+                    value={consultationFee}
+                    onChange={(e) => setConsultationFee(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="field-group">
+                <span className="field-label">Specializations (Select 1 to 5)</span>
+                {specsLoading ? (
+                  <p className="field-hint">Loading specializations...</p>
+                ) : specsError ? (
+                  <p className="field-error">{specsError}</p>
+                ) : (
+                  <div className="spec-checkbox-grid">
+                    {specializations.map((spec) => {
+                      const checked = selectedSpecIds.includes(spec.id);
+                      return (
+                        <label
+                          key={spec.id}
+                          className={`spec-checkbox ${checked ? 'spec-checkbox--checked' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSpecialization(spec.id)}
+                          />
+                          <span>{spec.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {fieldErrors.specializationIds?.[0] && (
+                  <span className="field-error">{fieldErrors.specializationIds[0]}</span>
+                )}
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="doc-bio">Professional Bio (Optional)</label>
+                <textarea
+                  id="doc-bio"
+                  rows={3}
+                  maxLength={2000}
+                  placeholder="Brief overview of your medical background"
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={isSubmitting || specsLoading || Boolean(specsError)}
+              >
+                {isSubmitting ? 'Submitting registration...' : 'Register as Doctor'}
+              </button>
+            </form>
+
+            <div className="auth-footer-links">
+              <p>
+                Already registered? <Link to="/login">Sign In</Link>
+              </p>
+              <p>
+                Looking for care? <Link to="/register/patient">Register as a Patient</Link>
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
