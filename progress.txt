@@ -151,10 +151,24 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **2026-11-30 15:11:32 +0530** — `1d1f3cb` (`1d1f3cb62b3c4019fb1af15f743e2788a8789a0b`)
   - Message: `feat: seed initial specialities and admin account`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:17:23 +0530** — `42fde4d` (`42fde4de7832418498bba21bb7da7396c1809d01`)
+  - Message: `feat: integrate frontend authentication and role dashboards`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:24:29 +0530** — `52bedf9` (`52bedf914e9cddc5aeefec1616d6dff462d5838b`)
+  - Message: `feat: implement doctor onboarding and admin verification`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:31:27 +0530** — `029d585` (`029d585829e03b895f725e538ebfb22d32d3fb92`)
+  - Message: `feat: implement doctor discovery and appointment booking`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:44:10 +0530** — `7a47094` (`7a47094f13932d382f3143759cc7c08cca4497c5`)
+  - Message: `feat: implement email verification and notifications`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:50:14 +0530** — `3a303fb` (`3a303fb70ac3f1d461192b3072e8a61b59e84a65`)
+  - Message: `feat: apply email verification and notification migration`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
-- **Next phase**: Create specialization & initial admin seed script (`backend/prisma/seed.ts`) and implement authentication/session endpoints (`PATIENT`, `DOCTOR`, `ADMIN`).
-- **Not implemented**: Authentication/session endpoints, document upload, doctor verification APIs, public doctor search API, appointment booking APIs, and role dashboards.
+- **Future phase**: Payment integration, live SMTP credentials configuration in `backend/.env`, and production deployment hardening (including antivirus scanning for document uploads).
 - **Known audit status**:
   - `frontend/` `npm audit`: 0 vulnerabilities.
   - `backend/` `npm audit`: 3 high-severity transitive dev-dependency advisories (`prisma` -> `@prisma/config` -> `effect <=3.22.0`); no safe non-breaking Prisma 7 fix available yet (no packages modified).
