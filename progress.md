@@ -94,6 +94,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **2026-11-30 14:43:01 +0530** — `17fad22` (`17fad227595aedfd7fa9edfe9def6e2db2183c94`)
   - Message: `feat: apply initial MySQL database migration`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 14:58:40 +0530** — `97050a7` (`97050a7733338d42016909614d81278c91264e11`)
+  - Message: `feat: implement secure patient and doctor authentication`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
 - **Next phase**: Create specialization & initial admin seed script (`backend/prisma/seed.ts`) and implement authentication/session endpoints (`PATIENT`, `DOCTOR`, `ADMIN`).
