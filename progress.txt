@@ -77,6 +77,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **2026-11-29 16:43:27 +0530** — `7a03bda` (`7a03bda5a1f5e5aac6d32071a380ab5d56ae71e4`)
   - Message: `chore: add migration lock and preflight status`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 14:43:01 +0530** — `17fad22` (`17fad227595aedfd7fa9edfe9def6e2db2183c94`)
+  - Message: `feat: apply initial MySQL database migration`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
 - **Next phase**: Create specialization & initial admin seed script (`backend/prisma/seed.ts`) and implement authentication/session endpoints (`PATIENT`, `DOCTOR`, `ADMIN`).
