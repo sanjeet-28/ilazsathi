@@ -6,6 +6,7 @@ import {
   refreshRateLimiter,
   registerRateLimiter,
 } from '../../middlewares/auth.js';
+import { createEmailServiceFromEnv } from '../../services/email.service.js';
 import type { JwtConfig } from '../../utils/tokens.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
@@ -19,10 +20,16 @@ export interface AuthRouterConfig {
 
 export function createAuthRouter(config: AuthRouterConfig): Router {
   const router = Router();
-  const authService = new AuthService({
-    jwt: config.jwt,
-    refreshTokenTtlDays: config.refreshTokenTtlDays,
-  });
+  const emailSender = createEmailServiceFromEnv();
+  const authService = new AuthService(
+    {
+      jwt: config.jwt,
+      refreshTokenTtlDays: config.refreshTokenTtlDays,
+      appBaseUrl: process.env.APP_BASE_URL || config.frontendUrl,
+    },
+    undefined,
+    emailSender,
+  );
   const controller = new AuthController(
     authService,
     config.isProduction,
@@ -42,6 +49,11 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   router.post('/refresh', refreshRateLimiter, verifyCsrfOrigin, controller.refresh);
   router.post('/logout', verifyCsrfOrigin, controller.logout);
   router.get('/me', authenticate, controller.me);
+  router.post('/verify-email/request', registerRateLimiter, controller.requestEmailVerification);
+  router.post('/verify-email/resend', registerRateLimiter, controller.requestEmailVerification);
+  router.post('/verify-email/confirm', loginRateLimiter, controller.confirmEmailVerification);
+  router.post('/password/forgot', loginRateLimiter, controller.forgotPassword);
+  router.post('/password/reset', loginRateLimiter, controller.resetPassword);
 
   return router;
 }

@@ -2,9 +2,12 @@ import type { CookieOptions, NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import type { AuthService } from './auth.service.js';
 import {
+  emailRequestSchema,
   loginSchema,
   registerDoctorSchema,
   registerPatientSchema,
+  resetPasswordSchema,
+  verifyEmailConfirmSchema,
 } from './auth.validators.js';
 
 export const REFRESH_COOKIE_NAME = 'ilajsathi_refresh_token';
@@ -183,6 +186,86 @@ export class AuthController {
       res.status(200).json({
         success: true,
         data: { user },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  requestEmailVerification = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = emailRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid email address', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      await this.authService.requestEmailVerification(parsed.data.email);
+      res.status(200).json({
+        success: true,
+        message: 'If the account exists and is unverified, a verification email has been queued.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  confirmEmailVerification = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = verifyEmailConfirmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      await this.authService.confirmEmailVerification(parsed.data.token);
+      res.status(200).json({
+        success: true,
+        message: 'Email verified successfully.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  forgotPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = emailRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid email address', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      await this.authService.requestPasswordReset(parsed.data.email);
+      res.status(200).json({
+        success: true,
+        message: 'If an account with that email exists, a password reset link has been sent.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = resetPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      await this.authService.resetPassword(parsed.data);
+      res.status(200).json({
+        success: true,
+        message: 'Password reset successfully. Please sign in with your new password.',
       });
     } catch (err) {
       next(err);

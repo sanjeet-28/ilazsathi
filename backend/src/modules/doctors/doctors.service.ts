@@ -581,12 +581,21 @@ export class DoctorsService {
       select: {
         id: true,
         verificationStatus: true,
+        user: { select: { emailVerifiedAt: true } },
         _count: { select: { documents: true } },
       },
     });
 
     if (!doctor) {
       throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    if (!doctor.user.emailVerifiedAt) {
+      throw new AppError(
+        403,
+        'Please verify your email address before submitting your profile for verification',
+        'EMAIL_VERIFICATION_REQUIRED',
+      );
     }
 
     if (doctor.verificationStatus !== 'REJECTED') {

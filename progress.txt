@@ -105,12 +105,20 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Built `/doctors` search page, `/doctors/:id` profile & slot-booking page, functional homepage search, and Patient/Doctor appointment management dashboards.
 - Added 6 Phase 7 tests (`23/23` total passing); backend & frontend `typecheck` & `build`, `db:check`, `/health`, and `/doctors` checks all passed.
 
+### Phase 8 — Email Verification, Password Recovery & Notifications
+- Installed `nodemailer@10.6.1` in `backend/`.
+- Added `AuthToken` (`EMAIL_VERIFICATION`, `PASSWORD_RESET`) and `EmailNotificationOutbox` (`APPOINTMENT_REQUESTED`, `APPOINTMENT_CONFIRMED`, `APPOINTMENT_REJECTED`, `APPOINTMENT_CANCELLED`) to `backend/prisma/schema.prisma`.
+- Generated incremental migration SQL at `backend/prisma/migrations/20261130_email_and_notifications/migration.sql` (NOT applied to `ilazsathi_db`, awaiting separate approval) and regenerated Prisma Client.
+- Implemented `NodemailerEmailService` (`backend/src/services/email.service.ts`) with TLS/cert verification and safe unconfigured-SMTP reporting, plus `OutboxProcessor` (`backend/src/services/outbox.service.ts`) with idempotency keys, exponential backoff, and max 5 retry attempts.
+- Implemented `/api/v1/auth/verify-email/{request,resend,confirm}`, `/api/v1/auth/password/{forgot,reset}` (30m expiry, Argon2id, revokes all `AuthSession`s), verified-email enforcement on patient booking & doctor resubmission, and transactional appointment outbox notifications.
+- Added 5 Phase 8 unit tests (`28/28` total passing); backend & frontend `typecheck` & `build` passed. No real emails sent and no migration applied.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0–7 complete: Foundation, Homepage, Prisma MySQL Schema & Migration, Auth & Security Audit, Initial DB Seed, Frontend Auth Integration, Doctor Onboarding & Admin Verification, and Doctor Discovery & Appointment Booking.
+- Phase 0–8 complete (Phase 8 migration SQL `20261130_email_and_notifications` generated and ready for review/approval before applying to `ilazsathi_db`).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

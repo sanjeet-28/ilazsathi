@@ -55,6 +55,24 @@ enum AdminActionType {
   OTHER
 }
 
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum EmailNotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum AppointmentEmailEvent {
+  APPOINTMENT_REQUESTED
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_REJECTED
+  APPOINTMENT_CANCELLED
+}
+
 model User {
   id              String        @id @default(uuid()) @db.VarChar(36)
   email           String        @unique @db.VarChar(255)
@@ -68,6 +86,7 @@ model User {
   patientProfile      PatientProfile?
   doctorProfile       DoctorProfile?
   authSessions        AuthSession[]
+  authTokens          AuthToken[]
   verificationReviews DoctorVerificationReview[]
   adminActivityLogs   AdminActivityLog[]
 
@@ -209,8 +228,9 @@ model Appointment {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
-  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  doctor  DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  patient            PatientProfile            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor             DoctorProfile             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  emailNotifications EmailNotificationOutbox[]
 
   @@index([doctorId, scheduledStart, status])
   @@index([patientId, scheduledStart, status])
@@ -247,4 +267,42 @@ model AdminActivityLog {
 
   @@index([adminUserId, createdAt])
   @@index([targetEntity, targetId])
+}
+
+model AuthToken {
+  id         String        @id @default(uuid()) @db.VarChar(36)
+  userId     String        @db.VarChar(36)
+  type       AuthTokenType
+  tokenHash  String        @unique @db.VarChar(255)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type, consumedAt])
+  @@index([expiresAt])
+}
+
+model EmailNotificationOutbox {
+  id             String                  @id @default(uuid()) @db.VarChar(36)
+  idempotencyKey String                  @unique @db.VarChar(191)
+  appointmentId  String?                 @db.VarChar(36)
+  recipientEmail String                  @db.VarChar(255)
+  eventType      AppointmentEmailEvent
+  subject        String                  @db.VarChar(255)
+  bodyText       String                  @db.Text
+  status         EmailNotificationStatus @default(PENDING)
+  attemptCount   Int                     @default(0) @db.UnsignedSmallInt
+  maxAttempts    Int                     @default(5) @db.UnsignedSmallInt
+  nextAttemptAt  DateTime                @default(now())
+  lastError      String?                 @db.VarChar(500)
+  sentAt         DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@index([appointmentId])
 }

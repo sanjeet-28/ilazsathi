@@ -136,6 +136,7 @@ test('doctor resubmission only succeeds when REJECTED and at least one document 
       findUnique: async () => ({
         id: 'd1',
         verificationStatus: 'APPROVED',
+        user: { emailVerifiedAt: new Date() },
         _count: { documents: 1 },
       }),
     },
@@ -155,6 +156,7 @@ test('doctor resubmission only succeeds when REJECTED and at least one document 
       findUnique: async () => ({
         id: 'd1',
         verificationStatus: 'REJECTED',
+        user: { emailVerifiedAt: new Date() },
         _count: { documents: 1 },
       }),
       update: async () => ({ id: 'd1', verificationStatus: 'PENDING' }),

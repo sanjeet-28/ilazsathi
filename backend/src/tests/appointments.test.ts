@@ -106,15 +106,22 @@ test('appointment booking prevents double booking, enforces doctor approval, and
 
   // 1. Unapproved doctor blocked
   const unapprovedDb = {
-    patientProfile: { findUnique: async () => ({ id: 'pat-1' }) },
+    patientProfile: {
+      findUnique: async () => ({
+        id: 'pat-1',
+        fullName: 'Patient One',
+        user: { email: 'p@example.com', emailVerifiedAt: new Date() },
+      }),
+    },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         $queryRaw: async () => [],
         doctorProfile: {
           findUnique: async () => ({
             id: 'doc-1',
+            fullName: 'Dr. One',
             verificationStatus: 'PENDING',
-            user: { accountStatus: 'ACTIVE' },
+            user: { accountStatus: 'ACTIVE', email: 'd@example.com' },
           }),
         },
       }),
@@ -132,15 +139,22 @@ test('appointment booking prevents double booking, enforces doctor approval, and
 
   // 2. Overlapping appointment blocked (double-booking prevention)
   const overlapDb = {
-    patientProfile: { findUnique: async () => ({ id: 'pat-1' }) },
+    patientProfile: {
+      findUnique: async () => ({
+        id: 'pat-1',
+        fullName: 'Patient One',
+        user: { email: 'p@example.com', emailVerifiedAt: new Date() },
+      }),
+    },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
         $queryRaw: async () => [],
         doctorProfile: {
           findUnique: async () => ({
             id: 'doc-1',
+            fullName: 'Dr. One',
             verificationStatus: 'APPROVED',
-            user: { accountStatus: 'ACTIVE' },
+            user: { accountStatus: 'ACTIVE', email: 'd@example.com' },
           }),
         },
         doctorAvailability: {
@@ -195,17 +209,25 @@ test('appointment decision enforces ownership, approval, and PENDING->CONFIRMED/
       findUnique: async () => ({
         id: 'appt-1',
         status: 'PENDING',
+        scheduledStart: new Date('2026-12-01T04:00:00.000Z'),
+        patient: { fullName: 'Patient One', user: { email: 'p@example.com' } },
         doctor: {
+          fullName: 'Dr. One',
           userId: 'doc-user',
           verificationStatus: 'APPROVED',
           user: { accountStatus: 'ACTIVE' },
         },
       }),
-      update: async (args: { data: { status: string } }) => {
-        updatedStatus = args.data.status;
-        return { id: 'appt-1', status: args.data.status };
-      },
     },
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        appointment: {
+          update: async (args: { data: { status: string } }) => {
+            updatedStatus = args.data.status;
+            return { id: 'appt-1', status: args.data.status };
+          },
+        },
+      }),
   } as unknown as DbMock;
 
   const confirmed = await new AppointmentsService(okDb).decideAppointment('doc-user', 'appt-1', {
@@ -264,14 +286,19 @@ test('cancellation enforces 12-hour patient rule and mandatory doctor reason', a
         id: 'appt-2',
         status: 'PENDING',
         scheduledStart: laterStart,
-        patient: { userId: 'pat-user' },
-        doctor: { userId: 'doc-user' },
-      }),
-      update: async (args: { data: { status: string; cancelledByRole: string } }) => ({
-        id: 'appt-2',
-        ...args.data,
+        patient: { userId: 'pat-user', fullName: 'Patient One', user: { email: 'p@example.com' } },
+        doctor: { userId: 'doc-user', fullName: 'Dr. One', user: { email: 'd@example.com' } },
       }),
     },
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        appointment: {
+          update: async (args: { data: { status: string; cancelledByRole: string } }) => ({
+            id: 'appt-2',
+            ...args.data,
+          }),
+        },
+      }),
   } as unknown as DbMock;
 
   const cancelled = await new AppointmentsService(laterDb).cancelAppointment(

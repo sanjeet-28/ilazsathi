@@ -54,6 +54,22 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(128),
 });
 
+export const emailRequestSchema = z.object({
+  email: emailSchema,
+});
+
+export const verifyEmailConfirmSchema = z.object({
+  token: z.string().trim().min(32, 'Invalid verification token').max(256),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(32, 'Invalid reset token').max(256),
+  newPassword: passwordSchema,
+});
+
 export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
 export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type EmailRequestInput = z.infer<typeof emailRequestSchema>;
+export type VerifyEmailConfirmInput = z.infer<typeof verifyEmailConfirmSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

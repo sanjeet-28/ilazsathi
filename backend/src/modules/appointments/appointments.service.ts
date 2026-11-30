@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import type { AppointmentStatus, UserRole } from '../../generated/prisma/enums.js';
+import { enqueueAppointmentNotification } from '../../services/outbox.service.js';
 import { AppError } from '../../utils/errors.js';
 import { getIstDateAndMinutes, timeStringToMinutes } from '../../utils/istTime.js';
 import type {
@@ -56,10 +57,21 @@ export class AppointmentsService {
 
     const patient = await this.db.patientProfile.findUnique({
       where: { userId: patientUserId },
-      select: { id: true },
+      select: {
+        id: true,
+        fullName: true,
+        user: { select: { email: true, emailVerifiedAt: true } },
+      },
     });
     if (!patient) {
       throw new AppError(404, 'Patient profile not found', 'PATIENT_NOT_FOUND');
+    }
+    if (!patient.user.emailVerifiedAt) {
+      throw new AppError(
+        403,
+        'Please verify your email address before booking an appointment',
+        'EMAIL_VERIFICATION_REQUIRED',
+      );
     }
 
     const ist = getIstDateAndMinutes(scheduledStart);
@@ -72,8 +84,9 @@ export class AppointmentsService {
         where: { id: input.doctorId },
         select: {
           id: true,
+          fullName: true,
           verificationStatus: true,
-          user: { select: { accountStatus: true } },
+          user: { select: { accountStatus: true, email: true } },
         },
       });
 
@@ -133,7 +146,7 @@ export class AppointmentsService {
         );
       }
 
-      return tx.appointment.create({
+      const created = await tx.appointment.create({
         data: {
           patientId: patient.id,
           doctorId: doctor.id,
@@ -144,6 +157,19 @@ export class AppointmentsService {
         },
         select: APPOINTMENT_SELECT,
       });
+
+      if (tx.emailNotificationOutbox && doctor.user.email) {
+        await enqueueAppointmentNotification(tx, {
+          idempotencyKey: `appt-requested:${created.id}`,
+          appointmentId: created.id,
+          recipientEmail: doctor.user.email,
+          eventType: 'APPOINTMENT_REQUESTED',
+          subject: 'New appointment request on ilajsathi.com',
+          bodyText: `Hello ${doctor.fullName},\n\nYou have a new pending appointment request from ${patient.fullName} for ${scheduledStart.toISOString()} (UTC). Please review it in your Doctor Dashboard.`,
+        });
+      }
+
+      return created;
     });
   }
 
@@ -200,8 +226,16 @@ export class AppointmentsService {
       select: {
         id: true,
         status: true,
+        scheduledStart: true,
+        patient: {
+          select: {
+            fullName: true,
+            user: { select: { email: true } },
+          },
+        },
         doctor: {
           select: {
+            fullName: true,
             userId: true,
             verificationStatus: true,
             user: { select: { accountStatus: true } },
@@ -237,16 +271,36 @@ export class AppointmentsService {
       );
     }
 
-    return this.db.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        status: input.decision,
-        ...(input.decision === 'CONFIRMED' ? { confirmedAt: now } : {}),
-        ...(input.decision === 'REJECTED' && input.reason
-          ? { cancellationReason: input.reason }
-          : {}),
-      },
-      select: APPOINTMENT_SELECT,
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.appointment.update({
+        where: { id: appointmentId },
+        data: {
+          status: input.decision,
+          ...(input.decision === 'CONFIRMED' ? { confirmedAt: now } : {}),
+          ...(input.decision === 'REJECTED' && input.reason
+            ? { cancellationReason: input.reason }
+            : {}),
+        },
+        select: APPOINTMENT_SELECT,
+      });
+
+      if (tx.emailNotificationOutbox && appointment.patient?.user?.email) {
+        const isConfirmed = input.decision === 'CONFIRMED';
+        await enqueueAppointmentNotification(tx, {
+          idempotencyKey: `appt-${input.decision.toLowerCase()}:${appointmentId}`,
+          appointmentId,
+          recipientEmail: appointment.patient.user.email,
+          eventType: isConfirmed ? 'APPOINTMENT_CONFIRMED' : 'APPOINTMENT_REJECTED',
+          subject: isConfirmed
+            ? 'Your ilajsathi.com appointment is confirmed'
+            : 'Update on your ilajsathi.com appointment request',
+          bodyText: isConfirmed
+            ? `Hello ${appointment.patient.fullName},\n\nYour appointment with ${appointment.doctor.fullName} scheduled for ${appointment.scheduledStart.toISOString()} (UTC) has been confirmed.`
+            : `Hello ${appointment.patient.fullName},\n\nYour appointment request with ${appointment.doctor.fullName} could not be confirmed at this time.`,
+        });
+      }
+
+      return updated;
     });
   }
 
@@ -267,8 +321,20 @@ export class AppointmentsService {
         id: true,
         status: true,
         scheduledStart: true,
-        patient: { select: { userId: true } },
-        doctor: { select: { userId: true } },
+        patient: {
+          select: {
+            userId: true,
+            fullName: true,
+            user: { select: { email: true } },
+          },
+        },
+        doctor: {
+          select: {
+            userId: true,
+            fullName: true,
+            user: { select: { email: true } },
+          },
+        },
       },
     });
 
@@ -312,15 +378,35 @@ export class AppointmentsService {
       );
     }
 
-    return this.db.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        status: 'CANCELLED',
-        cancelledByRole: role,
-        cancelledAt: now,
-        cancellationReason: trimmedReason || null,
-      },
-      select: APPOINTMENT_SELECT,
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.appointment.update({
+        where: { id: appointmentId },
+        data: {
+          status: 'CANCELLED',
+          cancelledByRole: role,
+          cancelledAt: now,
+          cancellationReason: trimmedReason || null,
+        },
+        select: APPOINTMENT_SELECT,
+      });
+
+      const otherEmail =
+        role === 'PATIENT' ? appointment.doctor?.user?.email : appointment.patient?.user?.email;
+      const otherName =
+        role === 'PATIENT' ? appointment.doctor?.fullName : appointment.patient?.fullName;
+
+      if (tx.emailNotificationOutbox && otherEmail) {
+        await enqueueAppointmentNotification(tx, {
+          idempotencyKey: `appt-cancelled:${appointmentId}:${role}`,
+          appointmentId,
+          recipientEmail: otherEmail,
+          eventType: 'APPOINTMENT_CANCELLED',
+          subject: 'Appointment cancelled on ilajsathi.com',
+          bodyText: `Hello ${otherName || 'User'},\n\nThe appointment scheduled for ${appointment.scheduledStart.toISOString()} (UTC) has been cancelled.`,
+        });
+      }
+
+      return updated;
     });
   }
 }

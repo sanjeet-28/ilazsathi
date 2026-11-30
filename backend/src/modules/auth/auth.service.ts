@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import type { UserRole, VerificationStatus } from '../../generated/prisma/enums.js';
+import type { EmailSender } from '../../services/email.service.js';
 import { AppError } from '../../utils/errors.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import {
@@ -12,6 +13,7 @@ import type {
   LoginInput,
   RegisterDoctorInput,
   RegisterPatientInput,
+  ResetPasswordInput,
 } from './auth.validators.js';
 
 export interface SessionMeta {
@@ -22,6 +24,7 @@ export interface SessionMeta {
 export interface AuthServiceConfig {
   jwt: JwtConfig;
   refreshTokenTtlDays: number;
+  appBaseUrl?: string;
 }
 
 export interface PublicUserDto {
@@ -59,6 +62,7 @@ export class AuthService {
   constructor(
     private readonly config: AuthServiceConfig,
     private readonly db: typeof prisma = prisma,
+    private readonly emailSender?: EmailSender,
   ) {}
 
   async registerPatient(input: RegisterPatientInput, meta: SessionMeta): Promise<AuthResult> {
@@ -504,5 +508,174 @@ export class AuthService {
     }
 
     return user;
+  }
+
+  async requestEmailVerification(email: string, now: Date = new Date()): Promise<{ delivered: boolean }> {
+    const user = await this.db.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, emailVerifiedAt: true, accountStatus: true },
+    });
+
+    if (!user || user.emailVerifiedAt !== null || user.accountStatus === 'SUSPENDED') {
+      return { delivered: false };
+    }
+
+    const rawToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(rawToken);
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+    await this.db.$transaction(async (tx) => {
+      await tx.authToken.updateMany({
+        where: { userId: user.id, type: 'EMAIL_VERIFICATION', consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.authToken.create({
+        data: {
+          userId: user.id,
+          type: 'EMAIL_VERIFICATION',
+          tokenHash,
+          expiresAt,
+        },
+      });
+    });
+
+    const baseUrl = (this.config.appBaseUrl || 'http://localhost:5173').replace(/\/+$/, '');
+    const verifyUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
+
+    if (this.emailSender?.isConfigured()) {
+      await this.emailSender.sendMail({
+        to: user.email,
+        subject: 'Verify your ilajsathi.com email address',
+        text: `Please verify your ilajsathi.com email address using this link (valid for 24 hours):\n\n${verifyUrl}\n\nIf you did not request this, you can safely ignore this message.`,
+      });
+      return { delivered: true };
+    }
+
+    return { delivered: false };
+  }
+
+  async confirmEmailVerification(rawToken: string, now: Date = new Date()): Promise<void> {
+    const tokenHash = hashRefreshToken(rawToken);
+
+    await this.db.$transaction(async (tx) => {
+      const record = await tx.authToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true, type: true, expiresAt: true, consumedAt: true },
+      });
+
+      if (
+        !record ||
+        record.type !== 'EMAIL_VERIFICATION' ||
+        record.consumedAt !== null ||
+        record.expiresAt <= now
+      ) {
+        throw new AppError(
+          400,
+          'Verification token is invalid or expired',
+          'INVALID_VERIFICATION_TOKEN',
+        );
+      }
+
+      const claimed = await tx.authToken.updateMany({
+        where: { id: record.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(
+          400,
+          'Verification token has already been used',
+          'INVALID_VERIFICATION_TOKEN',
+        );
+      }
+
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { emailVerifiedAt: now },
+      });
+    });
+  }
+
+  async requestPasswordReset(email: string, now: Date = new Date()): Promise<{ delivered: boolean }> {
+    const user = await this.db.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, accountStatus: true },
+    });
+
+    if (!user || user.accountStatus === 'SUSPENDED') {
+      return { delivered: false };
+    }
+
+    const rawToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(rawToken);
+    const expiresAt = new Date(now.getTime() + 30 * 60 * 1000); // 30 minutes
+
+    await this.db.$transaction(async (tx) => {
+      await tx.authToken.updateMany({
+        where: { userId: user.id, type: 'PASSWORD_RESET', consumedAt: null },
+        data: { consumedAt: now },
+      });
+      await tx.authToken.create({
+        data: {
+          userId: user.id,
+          type: 'PASSWORD_RESET',
+          tokenHash,
+          expiresAt,
+        },
+      });
+    });
+
+    const baseUrl = (this.config.appBaseUrl || 'http://localhost:5173').replace(/\/+$/, '');
+    const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    if (this.emailSender?.isConfigured()) {
+      await this.emailSender.sendMail({
+        to: user.email,
+        subject: 'Reset your ilajsathi.com password',
+        text: `You requested a password reset for ilajsathi.com. Use this link within 30 minutes:\n\n${resetUrl}\n\nIf you did not request this, you can safely ignore this message.`,
+      });
+      return { delivered: true };
+    }
+
+    return { delivered: false };
+  }
+
+  async resetPassword(input: ResetPasswordInput, now: Date = new Date()): Promise<void> {
+    const tokenHash = hashRefreshToken(input.token);
+    const newPasswordHash = await hashPassword(input.newPassword);
+
+    await this.db.$transaction(async (tx) => {
+      const record = await tx.authToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true, type: true, expiresAt: true, consumedAt: true },
+      });
+
+      if (
+        !record ||
+        record.type !== 'PASSWORD_RESET' ||
+        record.consumedAt !== null ||
+        record.expiresAt <= now
+      ) {
+        throw new AppError(400, 'Password reset token is invalid or expired', 'INVALID_RESET_TOKEN');
+      }
+
+      const claimed = await tx.authToken.updateMany({
+        where: { id: record.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(400, 'Password reset token has already been used', 'INVALID_RESET_TOKEN');
+      }
+
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      // Revoke all active sessions after password reset.
+      await tx.authSession.updateMany({
+        where: { userId: record.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
   }
 }
