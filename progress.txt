@@ -91,12 +91,19 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Updated `Header`, `Footer`, `HeroSection`, and `FindDoctorSection` to use real `react-router` links and role-aware navigation.
 - Verified backend tests (11/11), backend & frontend `typecheck` & `build`, and `GET /api/v1/specializations` (HTTP 200, 8 items).
 
+### Phase 6 — Doctor Onboarding & Admin Verification
+- Installed approved backend packages: `multer@2.5.0`, `file-type@22.3.0`, and `@types/multer@2.3.0`.
+- Implemented private document storage (`backend/src/utils/documentStorage.ts`, `backend/src/middlewares/upload.ts`) with magic-byte verification (`PDF`, `JPEG`, `PNG`), 10 MB limit, UUID `storageKey`, filename sanitization, path-traversal protection, temp cleanup on failure, upload rate limiting, and `Content-Disposition: attachment` downloads.
+- Implemented Doctor endpoints (`/api/v1/doctors/me`, `/me/documents`, `/me/documents/:documentId/download`, `/me/resubmit`, and public `APPROVED`-only `GET /api/v1/doctors`). Credential changes on approved doctors automatically trigger `PENDING` re-verification.
+- Implemented Admin verification endpoints (`/api/v1/admin/doctors`, `/:id`, `/:id/documents/:documentId`, `/:id/decision`) with transactional `DoctorProfile`, `DoctorDocument`, `DoctorVerificationReview`, and `AdminActivityLog` updates.
+- Built functional Doctor and Admin dashboards in `frontend/` and added 6 verification/upload/ownership/audit tests (`17/17` total passing).
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C/4D auth + security audit + initial DB seed, and Phase 5 frontend authentication & role dashboards.
+- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C/4D auth + security audit + initial DB seed, Phase 5 frontend auth integration, and Phase 6 doctor onboarding & admin verification.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

@@ -1,0 +1,359 @@
+import { prisma } from '../../config/prisma.js';
+import type { DoctorDocumentType } from '../../generated/prisma/enums.js';
+import {
+  resolveSafeStoragePath,
+  safeUnlink,
+  sanitizeOriginalFilename,
+  validateAndPersistPrivateDocument,
+} from '../../utils/documentStorage.js';
+import { AppError } from '../../utils/errors.js';
+import type { UpdateDoctorProfileInput } from './doctors.validators.js';
+
+function isPrismaUniqueError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
+const DOCTOR_PROFILE_SELECT = {
+  id: true,
+  fullName: true,
+  qualification: true,
+  registrationNumber: true,
+  registrationCouncil: true,
+  experienceYears: true,
+  bio: true,
+  consultationFee: true,
+  consultationDurationMin: true,
+  city: true,
+  area: true,
+  pinCode: true,
+  verificationStatus: true,
+  lastSubmittedAt: true,
+  verifiedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  specializations: {
+    select: {
+      specialization: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      },
+    },
+  },
+  verificationReviews: {
+    select: {
+      id: true,
+      decision: true,
+      notes: true,
+      decidedAt: true,
+    },
+    orderBy: { decidedAt: 'desc' as const },
+  },
+} as const;
+
+const DOCUMENT_METADATA_SELECT = {
+  id: true,
+  documentType: true,
+  originalFilename: true,
+  mimeType: true,
+  fileSizeBytes: true,
+  reviewStatus: true,
+  uploadedAt: true,
+  updatedAt: true,
+} as const;
+
+export class DoctorsService {
+  constructor(private readonly db: typeof prisma = prisma) {}
+
+  async listPublicApprovedDoctors() {
+    return this.db.doctorProfile.findMany({
+      where: {
+        verificationStatus: 'APPROVED',
+        user: { accountStatus: 'ACTIVE' },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        qualification: true,
+        experienceYears: true,
+        bio: true,
+        consultationFee: true,
+        consultationDurationMin: true,
+        city: true,
+        area: true,
+        pinCode: true,
+        specializations: {
+          select: {
+            specialization: {
+              select: { id: true, name: true, slug: true },
+            },
+          },
+        },
+      },
+      orderBy: { fullName: 'asc' },
+    });
+  }
+
+  async getMyProfile(userId: string) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: DOCTOR_PROFILE_SELECT,
+    });
+
+    if (!doctor) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    return doctor;
+  }
+
+  async updateMyProfile(userId: string, input: UpdateDoctorProfileInput) {
+    const existing = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        qualification: true,
+        registrationNumber: true,
+        registrationCouncil: true,
+        verificationStatus: true,
+        specializations: { select: { specializationId: true } },
+      },
+    });
+
+    if (!existing) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    if (existing.verificationStatus === 'SUSPENDED') {
+      throw new AppError(
+        403,
+        'Suspended doctor profiles cannot be modified',
+        'DOCTOR_SUSPENDED',
+      );
+    }
+
+    let uniqueSpecIds: string[] | undefined;
+    if (input.specializationIds) {
+      uniqueSpecIds = [...new Set(input.specializationIds)];
+      const validSpecs = await this.db.specialization.findMany({
+        where: { id: { in: uniqueSpecIds }, isActive: true },
+        select: { id: true },
+      });
+      if (validSpecs.length !== uniqueSpecIds.length) {
+        throw new AppError(400, 'One or more specializations are invalid', 'INVALID_SPECIALIZATION');
+      }
+    }
+
+    const existingSpecIds = existing.specializations
+      .map((s) => s.specializationId)
+      .sort()
+      .join(',');
+    const nextSpecIds = uniqueSpecIds ? [...uniqueSpecIds].sort().join(',') : existingSpecIds;
+
+    const credentialsChanged =
+      (input.qualification !== undefined && input.qualification !== existing.qualification) ||
+      (input.registrationNumber !== undefined &&
+        input.registrationNumber !== existing.registrationNumber) ||
+      (input.registrationCouncil !== undefined &&
+        input.registrationCouncil !== existing.registrationCouncil) ||
+      (uniqueSpecIds !== undefined && nextSpecIds !== existingSpecIds);
+
+    const requiresReverification =
+      existing.verificationStatus === 'APPROVED' && credentialsChanged;
+
+    try {
+      return await this.db.$transaction(async (tx) => {
+        if (uniqueSpecIds) {
+          await tx.doctorSpecialization.deleteMany({
+            where: { doctorId: existing.id },
+          });
+          await tx.doctorSpecialization.createMany({
+            data: uniqueSpecIds.map((specializationId) => ({
+              doctorId: existing.id,
+              specializationId,
+            })),
+          });
+        }
+
+        return tx.doctorProfile.update({
+          where: { id: existing.id },
+          data: {
+            ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
+            ...(input.qualification !== undefined ? { qualification: input.qualification } : {}),
+            ...(input.registrationNumber !== undefined
+              ? { registrationNumber: input.registrationNumber }
+              : {}),
+            ...(input.registrationCouncil !== undefined
+              ? { registrationCouncil: input.registrationCouncil }
+              : {}),
+            ...(input.experienceYears !== undefined
+              ? { experienceYears: input.experienceYears }
+              : {}),
+            ...(input.bio !== undefined ? { bio: input.bio } : {}),
+            ...(input.consultationFee !== undefined
+              ? { consultationFee: input.consultationFee }
+              : {}),
+            ...(input.consultationDurationMin !== undefined
+              ? { consultationDurationMin: input.consultationDurationMin }
+              : {}),
+            ...(input.city !== undefined ? { city: input.city } : {}),
+            ...(input.area !== undefined ? { area: input.area } : {}),
+            ...(input.pinCode !== undefined ? { pinCode: input.pinCode } : {}),
+            ...(requiresReverification
+              ? {
+                  verificationStatus: 'PENDING',
+                  verifiedAt: null,
+                  lastSubmittedAt: new Date(),
+                }
+              : {}),
+          },
+          select: DOCTOR_PROFILE_SELECT,
+        });
+      });
+    } catch (err) {
+      if (isPrismaUniqueError(err)) {
+        throw new AppError(
+          409,
+          'Medical registration number and council already exist',
+          'REGISTRATION_CONFLICT',
+        );
+      }
+      throw err;
+    }
+  }
+
+  async listMyDocuments(userId: string) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!doctor) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    return this.db.doctorDocument.findMany({
+      where: { doctorId: doctor.id },
+      select: DOCUMENT_METADATA_SELECT,
+      orderBy: { uploadedAt: 'desc' },
+    });
+  }
+
+  async uploadDocument(
+    userId: string,
+    documentType: DoctorDocumentType,
+    file: Express.Multer.File,
+  ) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: { id: true, verificationStatus: true },
+    });
+
+    if (!doctor) {
+      await safeUnlink(file.path);
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    if (doctor.verificationStatus === 'SUSPENDED') {
+      await safeUnlink(file.path);
+      throw new AppError(403, 'Suspended accounts cannot upload documents', 'DOCTOR_SUSPENDED');
+    }
+
+    const persisted = await validateAndPersistPrivateDocument(file.path, file.size);
+    const sanitizedName = sanitizeOriginalFilename(file.originalname);
+
+    try {
+      return await this.db.doctorDocument.create({
+        data: {
+          doctorId: doctor.id,
+          documentType,
+          originalFilename: sanitizedName,
+          storageKey: persisted.storageKey,
+          mimeType: persisted.mimeType,
+          fileSizeBytes: persisted.fileSizeBytes,
+          reviewStatus: 'PENDING',
+        },
+        select: DOCUMENT_METADATA_SELECT,
+      });
+    } catch (err) {
+      await safeUnlink(resolveSafeStoragePath(persisted.storageKey));
+      throw err;
+    }
+  }
+
+  async getMyDocumentForDownload(userId: string, documentId: string) {
+    const document = await this.db.doctorDocument.findUnique({
+      where: { id: documentId },
+      select: {
+        id: true,
+        originalFilename: true,
+        storageKey: true,
+        mimeType: true,
+        doctor: {
+          select: { userId: true },
+        },
+      },
+    });
+
+    if (!document) {
+      throw new AppError(404, 'Document not found', 'DOCUMENT_NOT_FOUND');
+    }
+
+    if (document.doctor.userId !== userId) {
+      throw new AppError(403, 'You do not have access to this document', 'FORBIDDEN');
+    }
+
+    return {
+      filePath: resolveSafeStoragePath(document.storageKey),
+      originalFilename: sanitizeOriginalFilename(document.originalFilename),
+      mimeType: document.mimeType,
+    };
+  }
+
+  async resubmitForVerification(userId: string) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        verificationStatus: true,
+        _count: { select: { documents: true } },
+      },
+    });
+
+    if (!doctor) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    if (doctor.verificationStatus !== 'REJECTED') {
+      throw new AppError(
+        400,
+        'Only rejected doctor profiles can be resubmitted for verification',
+        'INVALID_RESUBMISSION_STATE',
+      );
+    }
+
+    if (doctor._count.documents === 0) {
+      throw new AppError(
+        400,
+        'Please upload at least one verification document before resubmitting',
+        'DOCUMENT_REQUIRED',
+      );
+    }
+
+    return this.db.doctorProfile.update({
+      where: { id: doctor.id },
+      data: {
+        verificationStatus: 'PENDING',
+        lastSubmittedAt: new Date(),
+      },
+      select: DOCTOR_PROFILE_SELECT,
+    });
+  }
+}

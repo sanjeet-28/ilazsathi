@@ -33,9 +33,10 @@
 - **Verification Gate**: Public doctor search and appointment booking enforce `verificationStatus === 'APPROVED'` and `user.accountStatus === 'ACTIVE'`.
 
 ## 6. Private Verification Documents & Sensitive Data Handling
-- **Storage**: Store uploaded files in a private directory outside any static/public web root (e.g., `backend/uploads/verification-docs/`).
-- **Validation**: Verify file extension, magic-byte MIME type (PDF, JPG, PNG only), and max file size; assign UUID `storageKey` filenames.
-- **Access**: Never expose `storageKey` or filesystem paths in public APIs. Stream documents only through authenticated endpoints restricted to the owning `DOCTOR` or an `ADMIN`.
+- **Storage**: Store uploaded files in a private directory outside any static/public web root (`backend/uploads/verification-docs/`).
+- **Validation**: Verify magic-byte file signature using `file-type` (`application/pdf`, `image/jpeg`, `image/png` only), max size `10 MB`, 1 file per request, sanitize original filenames, and assign UUID `storageKey` filenames. Delete temporary files if validation or DB writes fail.
+- **Access**: Never expose `storageKey` or filesystem paths in public APIs. Stream downloads only through authenticated endpoints with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, restricted to the owning `DOCTOR` or an `ADMIN`.
+- **Production Note (Antivirus)**: Automated malware/antivirus scanning (e.g., ClamAV) on uploaded documents is an additional production requirement and is not implemented in Phase 6.
 - **Data Minimization**: Never return `passwordHash`, `refreshTokenHash`, or internal admin notes in public responses.
 
 ## 7. Future Dependencies Required (Not Installed Yet)

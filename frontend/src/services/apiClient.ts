@@ -110,7 +110,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const requestHeaders = new Headers(headers);
   requestHeaders.set('Accept', 'application/json');
 
-  if (rest.body && !requestHeaders.has('Content-Type')) {
+  if (rest.body && !(rest.body instanceof FormData) && !requestHeaders.has('Content-Type')) {
     requestHeaders.set('Content-Type', 'application/json');
   }
 
@@ -139,4 +139,42 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   }
 
   return (await response.json()) as T;
+}
+
+export async function apiDownloadFile(
+  path: string,
+  fallbackFilename: string,
+  skipRetry = false,
+): Promise<void> {
+  const headers = new Headers();
+  if (inMemoryAccessToken) {
+    headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+  });
+
+  if (response.status === 401 && !skipRetry) {
+    const refreshed = await refreshAccessTokenSingleFlight();
+    if (refreshed) {
+      return apiDownloadFile(path, fallbackFilename, true);
+    }
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
 }

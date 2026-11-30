@@ -2,7 +2,9 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createDoctorsRouter } from './modules/doctors/doctors.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
 import { AppError } from './utils/errors.js';
 import type { JwtConfig } from './utils/tokens.js';
@@ -36,24 +38,28 @@ export function createApp(config: AppConfig): express.Express {
     });
   });
 
+  const jwtConfig = config.jwt ?? {
+    secret:
+      process.env.JWT_ACCESS_SECRET ??
+      'dev-only-fallback-secret-change-in-env-min-32-chars',
+    issuer: process.env.JWT_ISSUER ?? 'ilajsathi-api',
+    audience: process.env.JWT_AUDIENCE ?? 'ilajsathi-web',
+    expiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? '15m',
+  };
+
   app.use(
     '/api/v1/auth',
     createAuthRouter({
       frontendUrl: config.frontendUrl,
       isProduction: config.isProduction ?? false,
-      jwt: config.jwt ?? {
-        secret:
-          process.env.JWT_ACCESS_SECRET ??
-          'dev-only-fallback-secret-change-in-env-min-32-chars',
-        issuer: process.env.JWT_ISSUER ?? 'ilajsathi-api',
-        audience: process.env.JWT_AUDIENCE ?? 'ilajsathi-web',
-        expiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? '15m',
-      },
+      jwt: jwtConfig,
       refreshTokenTtlDays: config.refreshTokenTtlDays ?? 7,
     }),
   );
 
   app.use('/api/v1/specializations', createSpecializationsRouter());
+  app.use('/api/v1/doctors', createDoctorsRouter(jwtConfig));
+  app.use('/api/v1/admin', createAdminRouter(jwtConfig));
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({

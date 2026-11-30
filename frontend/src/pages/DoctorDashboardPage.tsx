@@ -1,16 +1,215 @@
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
+import { ApiClientError } from '../services/apiClient';
+import { fetchSpecializationsRequest } from '../services/authService';
+import {
+  downloadMyDocumentRequest,
+  getMyDoctorProfileRequest,
+  listMyDocumentsRequest,
+  resubmitVerificationRequest,
+  updateMyDoctorProfileRequest,
+  uploadMyDocumentRequest,
+  type DetailedDoctorProfileDto,
+  type DoctorDocumentDto,
+  type DoctorDocumentType,
+} from '../services/doctorService';
+import type { SpecializationDto } from '../types/auth';
+
+const DOCUMENT_TYPE_LABELS: Record<DoctorDocumentType, string> = {
+  MEDICAL_REGISTRATION_CERT: 'Medical Registration Certificate',
+  DEGREE_CERTIFICATE: 'Degree Certificate',
+  GOVERNMENT_ID: 'Government ID',
+  OTHER: 'Other Supporting Document',
+};
 
 export function DoctorDashboardPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshProfile } = useAuth();
   const navigate = useNavigate();
-  const doctor = user?.doctorProfile;
+
+  const [profile, setProfile] = useState<DetailedDoctorProfileDto | null>(null);
+  const [documents, setDocuments] = useState<DoctorDocumentDto[]>([]);
+  const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  // Profile edit form state
+  const [fullName, setFullName] = useState('');
+  const [qualification, setQualification] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [registrationCouncil, setRegistrationCouncil] = useState('');
+  const [experienceYears, setExperienceYears] = useState('0');
+  const [consultationDurationMin, setConsultationDurationMin] = useState('15');
+  const [consultationFee, setConsultationFee] = useState('');
+  const [city, setCity] = useState('');
+  const [area, setArea] = useState('');
+  const [pinCode, setPinCode] = useState('');
+  const [bio, setBio] = useState('');
+  const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
+
+  // Document upload state
+  const [docType, setDocType] = useState<DoctorDocumentType>('MEDICAL_REGISTRATION_CERT');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [docMessage, setDocMessage] = useState('');
+  const [docError, setDocError] = useState('');
+
+  // Resubmit state
+  const [resubmitting, setResubmitting] = useState(false);
+  const [resubmitMessage, setResubmitMessage] = useState('');
+  const [resubmitError, setResubmitError] = useState('');
+
+  function hydrateForm(doc: DetailedDoctorProfileDto) {
+    setFullName(doc.fullName);
+    setQualification(doc.qualification);
+    setRegistrationNumber(doc.registrationNumber);
+    setRegistrationCouncil(doc.registrationCouncil);
+    setExperienceYears(String(doc.experienceYears));
+    setConsultationDurationMin(String(doc.consultationDurationMin));
+    setConsultationFee(doc.consultationFee !== null ? String(doc.consultationFee) : '');
+    setCity(doc.city);
+    setArea(doc.area);
+    setPinCode(doc.pinCode);
+    setBio(doc.bio ?? '');
+    setSelectedSpecIds(doc.specializations.map((s) => s.specialization.id));
+  }
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getMyDoctorProfileRequest(),
+      listMyDocumentsRequest(),
+      fetchSpecializationsRequest(),
+    ])
+      .then(([docProfile, docFiles, specs]) => {
+        if (!active) return;
+        setProfile(docProfile);
+        hydrateForm(docProfile);
+        setDocuments(docFiles);
+        setSpecializations(specs);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(
+          err instanceof ApiClientError ? err.message : 'Unable to load doctor dashboard data.',
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleLogout() {
     await logout();
     navigate('/login', { replace: true });
+  }
+
+  function toggleSpec(id: string) {
+    setSelectedSpecIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 5) return prev;
+      return [...prev, id];
+    });
+  }
+
+  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setProfileMessage('');
+    setProfileError('');
+
+    if (!/^\d{6}$/.test(pinCode.trim())) {
+      setProfileError('PIN Code must be a 6-digit number.');
+      return;
+    }
+    if (selectedSpecIds.length === 0) {
+      setProfileError('Please select at least one specialization.');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const feeValue = consultationFee.trim() ? Number(consultationFee.trim()) : null;
+      const updated = await updateMyDoctorProfileRequest({
+        fullName: fullName.trim(),
+        qualification: qualification.trim(),
+        registrationNumber: registrationNumber.trim(),
+        registrationCouncil: registrationCouncil.trim(),
+        experienceYears: Number(experienceYears),
+        consultationDurationMin: Number(consultationDurationMin),
+        consultationFee: feeValue,
+        city: city.trim(),
+        area: area.trim(),
+        pinCode: pinCode.trim(),
+        bio: bio.trim() ? bio.trim() : null,
+        specializationIds: selectedSpecIds,
+      });
+      setProfile(updated);
+      hydrateForm(updated);
+      await refreshProfile();
+      setProfileMessage(
+        updated.verificationStatus === 'PENDING'
+          ? 'Profile saved. Your profile is pending administrator verification.'
+          : 'Profile updated successfully.',
+      );
+    } catch (err) {
+      setProfileError(
+        err instanceof ApiClientError ? err.message : 'Unable to update profile.',
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleDocumentUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDocMessage('');
+    setDocError('');
+
+    if (!selectedFile) {
+      setDocError('Please select a PDF, JPEG, or PNG file (max 10 MB).');
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      const uploaded = await uploadMyDocumentRequest(docType, selectedFile);
+      setDocuments((prev) => [uploaded, ...prev]);
+      setSelectedFile(null);
+      const fileInput = document.getElementById('doc-file-input') as HTMLInputElement | null;
+      if (fileInput) fileInput.value = '';
+      setDocMessage('Verification document uploaded securely.');
+    } catch (err) {
+      setDocError(err instanceof ApiClientError ? err.message : 'Document upload failed.');
+    } finally {
+      setUploadingDoc(false);
+    }
+  }
+
+  async function handleResubmit() {
+    setResubmitMessage('');
+    setResubmitError('');
+    setResubmitting(true);
+    try {
+      const updated = await resubmitVerificationRequest();
+      setProfile(updated);
+      await refreshProfile();
+      setResubmitMessage('Profile resubmitted for administrator review.');
+    } catch (err) {
+      setResubmitError(
+        err instanceof ApiClientError ? err.message : 'Unable to resubmit profile.',
+      );
+    } finally {
+      setResubmitting(false);
+    }
   }
 
   return (
@@ -22,58 +221,328 @@ export function DoctorDashboardPage() {
           <div className="dashboard-header">
             <div>
               <p className="section-eyebrow">Doctor Dashboard</p>
-              <h1>{doctor?.fullName || user?.email}</h1>
+              <h1>{profile?.fullName || user?.email}</h1>
             </div>
             <button type="button" className="btn btn-outline" onClick={handleLogout}>
               Log Out
             </button>
           </div>
 
-          <div className="dashboard-grid">
-            <section className="dashboard-card">
-              <h2>Professional Profile</h2>
-              <dl className="profile-dl">
-                <div>
-                  <dt>Email</dt>
-                  <dd>{user?.email}</dd>
+          {loading ? (
+            <div className="dashboard-card">
+              <p>Loading doctor profile and verification details...</p>
+            </div>
+          ) : loadError ? (
+            <div className="form-feedback form-feedback--error" role="alert">
+              {loadError}
+            </div>
+          ) : profile ? (
+            <div className="dashboard-stack">
+              <section className="dashboard-card">
+                <div className="card-top-row">
+                  <span
+                    className={`status-pill status-pill--${profile.verificationStatus.toLowerCase()}`}
+                  >
+                    Verification: {profile.verificationStatus}
+                  </span>
+                  {profile.verificationStatus === 'REJECTED' && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={resubmitting}
+                      onClick={handleResubmit}
+                    >
+                      {resubmitting ? 'Resubmitting...' : 'Resubmit for Verification'}
+                    </button>
+                  )}
                 </div>
-                <div>
-                  <dt>Qualification</dt>
-                  <dd>{doctor?.qualification || 'Not set'}</dd>
-                </div>
-                <div>
-                  <dt>Registration</dt>
-                  <dd>
-                    {doctor
-                      ? `${doctor.registrationNumber} (${doctor.registrationCouncil})`
-                      : 'Not set'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Location</dt>
-                  <dd>
-                    {doctor ? `${doctor.area}, ${doctor.city} - ${doctor.pinCode}` : 'Not set'}
-                  </dd>
-                </div>
-              </dl>
-            </section>
 
-            <section className="dashboard-card">
-              <span className="status-pill">
-                Verification: {doctor?.verificationStatus || 'PENDING'}
-              </span>
-              <h2>Verification &amp; Next Steps</h2>
-              <p>
-                Your profile is currently <strong>{doctor?.verificationStatus || 'PENDING'}</strong>
-                . Only admin-approved doctors appear in public search or accept patient
-                appointments.
-              </p>
-              <p className="dashboard-note">
-                Verification document upload and availability management will be added in the next
-                phase.
-              </p>
-            </section>
-          </div>
+                <h2>Verification Status &amp; Review History</h2>
+                <p>
+                  {profile.verificationStatus === 'APPROVED'
+                    ? 'Your profile is approved. Changing qualification, registration number, council, or specializations will require re-verification.'
+                    : profile.verificationStatus === 'REJECTED'
+                      ? 'Your application was rejected. Please review the notes below, update your details or documents, and resubmit.'
+                      : profile.verificationStatus === 'SUSPENDED'
+                        ? 'Your doctor profile is currently suspended and cannot appear publicly or accept appointments.'
+                        : 'Your profile is pending manual administrator review. Upload your medical registration document below if you have not already.'}
+                </p>
+
+                {resubmitMessage && (
+                  <div className="form-feedback form-feedback--info" role="status">
+                    {resubmitMessage}
+                  </div>
+                )}
+                {resubmitError && (
+                  <div className="form-feedback form-feedback--error" role="alert">
+                    {resubmitError}
+                  </div>
+                )}
+
+                {profile.verificationReviews.length > 0 && (
+                  <div className="review-history">
+                    <h3>Previous Verification Decisions</h3>
+                    <ul className="review-list">
+                      {profile.verificationReviews.map((review) => (
+                        <li key={review.id} className="review-item">
+                          <div className="review-meta">
+                            <strong>{review.decision}</strong>
+                            <span>{new Date(review.decidedAt).toLocaleString()}</span>
+                          </div>
+                          {review.notes && <p>{review.notes}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+
+              <div className="dashboard-grid">
+                <section className="dashboard-card">
+                  <h2>Edit Professional Profile</h2>
+                  {profileMessage && (
+                    <div className="form-feedback form-feedback--info" role="status">
+                      {profileMessage}
+                    </div>
+                  )}
+                  {profileError && (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      {profileError}
+                    </div>
+                  )}
+
+                  <form className="auth-form" onSubmit={handleProfileSubmit} noValidate>
+                    <div className="form-grid-2">
+                      <div className="field-group">
+                        <label htmlFor="edit-fullName">Full Name</label>
+                        <input
+                          id="edit-fullName"
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-qualification">Qualification</label>
+                        <input
+                          id="edit-qualification"
+                          type="text"
+                          value={qualification}
+                          onChange={(e) => setQualification(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-regNum">Registration Number</label>
+                        <input
+                          id="edit-regNum"
+                          type="text"
+                          value={registrationNumber}
+                          onChange={(e) => setRegistrationNumber(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-regCouncil">Registration Council</label>
+                        <input
+                          id="edit-regCouncil"
+                          type="text"
+                          value={registrationCouncil}
+                          onChange={(e) => setRegistrationCouncil(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-exp">Experience (Years)</label>
+                        <input
+                          id="edit-exp"
+                          type="number"
+                          min={0}
+                          max={70}
+                          value={experienceYears}
+                          onChange={(e) => setExperienceYears(e.target.value)}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-duration">Slot Duration (Min)</label>
+                        <input
+                          id="edit-duration"
+                          type="number"
+                          min={5}
+                          max={120}
+                          value={consultationDurationMin}
+                          onChange={(e) => setConsultationDurationMin(e.target.value)}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-fee">Consultation Fee (INR)</label>
+                        <input
+                          id="edit-fee"
+                          type="number"
+                          min={0}
+                          value={consultationFee}
+                          onChange={(e) => setConsultationFee(e.target.value)}
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-city">City</label>
+                        <input
+                          id="edit-city"
+                          type="text"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-area">Area / Locality</label>
+                        <input
+                          id="edit-area"
+                          type="text"
+                          value={area}
+                          onChange={(e) => setArea(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="edit-pin">PIN Code</label>
+                        <input
+                          id="edit-pin"
+                          type="text"
+                          maxLength={6}
+                          value={pinCode}
+                          onChange={(e) => setPinCode(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field-group">
+                      <span className="field-label">Specializations (1–5)</span>
+                      <div className="spec-checkbox-grid">
+                        {specializations.map((spec) => {
+                          const checked = selectedSpecIds.includes(spec.id);
+                          return (
+                            <label
+                              key={spec.id}
+                              className={`spec-checkbox ${checked ? 'spec-checkbox--checked' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleSpec(spec.id)}
+                              />
+                              <span>{spec.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="field-group">
+                      <label htmlFor="edit-bio">Professional Bio</label>
+                      <textarea
+                        id="edit-bio"
+                        rows={3}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={savingProfile || profile.verificationStatus === 'SUSPENDED'}
+                    >
+                      {savingProfile ? 'Saving...' : 'Save Profile'}
+                    </button>
+                  </form>
+                </section>
+
+                <section className="dashboard-card">
+                  <h2>Verification Documents</h2>
+                  <p>Upload PDF, JPEG, or PNG documents (maximum 10 MB per file).</p>
+
+                  {docMessage && (
+                    <div className="form-feedback form-feedback--info" role="status">
+                      {docMessage}
+                    </div>
+                  )}
+                  {docError && (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      {docError}
+                    </div>
+                  )}
+
+                  <form className="auth-form" onSubmit={handleDocumentUpload}>
+                    <div className="field-group">
+                      <label htmlFor="doc-type-select">Document Type</label>
+                      <select
+                        id="doc-type-select"
+                        value={docType}
+                        onChange={(e) => setDocType(e.target.value as DoctorDocumentType)}
+                      >
+                        {Object.entries(DOCUMENT_TYPE_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field-group">
+                      <label htmlFor="doc-file-input">Select Document</label>
+                      <input
+                        id="doc-file-input"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={uploadingDoc || profile.verificationStatus === 'SUSPENDED'}
+                    >
+                      {uploadingDoc ? 'Uploading...' : 'Upload Document'}
+                    </button>
+                  </form>
+
+                  <div className="doc-list-wrap">
+                    <h3>Submitted Documents ({documents.length})</h3>
+                    {documents.length === 0 ? (
+                      <p className="field-hint">No verification documents uploaded yet.</p>
+                    ) : (
+                      <ul className="doc-list">
+                        {documents.map((doc) => (
+                          <li key={doc.id} className="doc-item">
+                            <div>
+                              <strong>{DOCUMENT_TYPE_LABELS[doc.documentType]}</strong>
+                              <div className="doc-sub">
+                                {doc.originalFilename} ({Math.ceil(doc.fileSizeBytes / 1024)} KB) —{' '}
+                                <span>{doc.reviewStatus}</span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() =>
+                                downloadMyDocumentRequest(doc.id, doc.originalFilename)
+                              }
+                            >
+                              Download
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+              </div>
+            </div>
+          ) : null}
         </div>
       </main>
 
