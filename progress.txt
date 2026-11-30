@@ -77,12 +77,18 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Expanded `backend/src/tests/auth.test.ts` to 11 security tests (11/11 passed); `npm run typecheck` and `npm run build` passed.
 - Reconciled canonical `progress.txt` while preserving `progress.md` and local `frontend/vite.config.ts`.
 
+### Phase 4D — Initial Database Seed Executed
+- Hardened `backend/prisma/seed.ts` with transactional seeding (`prisma.$transaction`), placeholder credential guards, non-admin conflict abort, and single-admin existence guard.
+- Executed `npm run db:seed` twice against `ilazsathi_db` to verify idempotency.
+- Verified via read-only queries: 8 active specialities (`General Physician`, `Dentistry`, `Dermatology`, `Cardiology`, `Orthopaedics`, `Paediatrics`, `Gynaecology`, `Ophthalmology`), 1 `ACTIVE` `ADMIN` user with Argon2id password hash, and 0 patient/doctor/appointment/session/log records.
+- Verified `npm test` (11/11), `npm run typecheck`, `npm run build`, `npm run db:check`, `npx prisma migrate status`, and `GET /api/v1/health` (HTTP 200) all passed.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), and Phase 4B backend authentication & RBAC implementation.
+- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C authentication & security audit, and Phase 4D initial database seed (`8` specialities + `1` `ADMIN` account).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
@@ -102,6 +108,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 - **2026-11-30 14:58:40 +0530** — `97050a7` (`97050a7733338d42016909614d81278c91264e11`)
   - Message: `feat: implement secure patient and doctor authentication`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 15:05:38 +0530** — `12283a0` (`12283a030a36e2994d713ebda64d09ad52c434b5`)
+  - Message: `fix: strengthen authentication security and tests`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps
