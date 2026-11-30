@@ -1,0 +1,458 @@
+import { prisma } from '../../config/prisma.js';
+import type { UserRole, VerificationStatus } from '../../generated/prisma/enums.js';
+import { AppError } from '../../utils/errors.js';
+import { hashPassword, verifyPassword } from '../../utils/password.js';
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+  signAccessToken,
+  type JwtConfig,
+} from '../../utils/tokens.js';
+import type {
+  LoginInput,
+  RegisterDoctorInput,
+  RegisterPatientInput,
+} from './auth.validators.js';
+
+export interface SessionMeta {
+  userAgent?: string;
+  ipAddress?: string;
+}
+
+export interface AuthServiceConfig {
+  jwt: JwtConfig;
+  refreshTokenTtlDays: number;
+}
+
+export interface PublicUserDto {
+  id: string;
+  email: string;
+  role: UserRole;
+  accountStatus: string;
+}
+
+export interface AuthResult {
+  user: PublicUserDto;
+  accessToken: string;
+  refreshToken: string;
+  doctorVerificationStatus?: VerificationStatus;
+}
+
+function getRefreshExpiryDate(ttlDays: number): Date {
+  return new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
+}
+
+export class AuthService {
+  constructor(private readonly config: AuthServiceConfig) {}
+
+  async registerPatient(input: RegisterPatientInput, meta: SessionMeta): Promise<AuthResult> {
+    const existing = await prisma.user.findUnique({
+      where: { email: input.email },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new AppError(
+        409,
+        'Unable to complete registration with the provided details.',
+        'REGISTRATION_CONFLICT',
+      );
+    }
+
+    const passwordHash = await hashPassword(input.password);
+    const rawRefreshToken = generateRefreshToken();
+    const refreshTokenHash = hashRefreshToken(rawRefreshToken);
+    const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
+
+    const { user, session } = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          role: 'PATIENT',
+          accountStatus: 'ACTIVE',
+          patientProfile: {
+            create: {
+              fullName: input.fullName,
+              phone: input.phone,
+            },
+          },
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+        },
+      });
+
+      const createdSession = await tx.authSession.create({
+        data: {
+          userId: createdUser.id,
+          refreshTokenHash,
+          expiresAt,
+          userAgent: meta.userAgent?.slice(0, 255),
+          ipAddress: meta.ipAddress?.slice(0, 45),
+        },
+        select: { id: true },
+      });
+
+      return { user: createdUser, session: createdSession };
+    });
+
+    const accessToken = await signAccessToken(
+      { userId: user.id, sessionId: session.id, role: user.role },
+      this.config.jwt,
+    );
+
+    return { user, accessToken, refreshToken: rawRefreshToken };
+  }
+
+  async registerDoctor(input: RegisterDoctorInput, meta: SessionMeta): Promise<AuthResult> {
+    const existingEmail = await prisma.user.findUnique({
+      where: { email: input.email },
+      select: { id: true },
+    });
+    if (existingEmail) {
+      throw new AppError(
+        409,
+        'Unable to complete registration with the provided details.',
+        'REGISTRATION_CONFLICT',
+      );
+    }
+
+    const existingReg = await prisma.doctorProfile.findUnique({
+      where: {
+        registrationNumber_registrationCouncil: {
+          registrationNumber: input.registrationNumber,
+          registrationCouncil: input.registrationCouncil,
+        },
+      },
+      select: { id: true },
+    });
+    if (existingReg) {
+      throw new AppError(
+        409,
+        'Unable to complete registration with the provided details.',
+        'REGISTRATION_CONFLICT',
+      );
+    }
+
+    const uniqueSpecIds = [...new Set(input.specializationIds)];
+    const validSpecs = await prisma.specialization.findMany({
+      where: { id: { in: uniqueSpecIds }, isActive: true },
+      select: { id: true },
+    });
+    if (validSpecs.length !== uniqueSpecIds.length) {
+      throw new AppError(400, 'One or more specializations are invalid', 'INVALID_SPECIALIZATION');
+    }
+
+    const passwordHash = await hashPassword(input.password);
+    const rawRefreshToken = generateRefreshToken();
+    const refreshTokenHash = hashRefreshToken(rawRefreshToken);
+    const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
+
+    const { user, session, verificationStatus } = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          role: 'DOCTOR',
+          accountStatus: 'ACTIVE',
+          doctorProfile: {
+            create: {
+              fullName: input.fullName,
+              qualification: input.qualification,
+              registrationNumber: input.registrationNumber,
+              registrationCouncil: input.registrationCouncil,
+              experienceYears: input.experienceYears,
+              bio: input.bio,
+              consultationFee: input.consultationFee,
+              consultationDurationMin: input.consultationDurationMin,
+              city: input.city,
+              area: input.area,
+              pinCode: input.pinCode,
+              verificationStatus: 'PENDING',
+              specializations: {
+                create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
+              },
+            },
+          },
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+          doctorProfile: {
+            select: { verificationStatus: true },
+          },
+        },
+      });
+
+      const createdSession = await tx.authSession.create({
+        data: {
+          userId: createdUser.id,
+          refreshTokenHash,
+          expiresAt,
+          userAgent: meta.userAgent?.slice(0, 255),
+          ipAddress: meta.ipAddress?.slice(0, 45),
+        },
+        select: { id: true },
+      });
+
+      return {
+        user: {
+          id: createdUser.id,
+          email: createdUser.email,
+          role: createdUser.role,
+          accountStatus: createdUser.accountStatus,
+        },
+        session: createdSession,
+        verificationStatus: createdUser.doctorProfile?.verificationStatus,
+      };
+    });
+
+    const accessToken = await signAccessToken(
+      { userId: user.id, sessionId: session.id, role: user.role },
+      this.config.jwt,
+    );
+
+    return {
+      user,
+      accessToken,
+      refreshToken: rawRefreshToken,
+      doctorVerificationStatus: verificationStatus,
+    };
+  }
+
+  async login(input: LoginInput, meta: SessionMeta): Promise<AuthResult> {
+    const user = await prisma.user.findUnique({
+      where: { email: input.email },
+      select: {
+        id: true,
+        email: true,
+        passwordHash: true,
+        role: true,
+        accountStatus: true,
+        doctorProfile: {
+          select: { verificationStatus: true },
+        },
+      },
+    });
+
+    const isPasswordValid = user ? await verifyPassword(user.passwordHash, input.password) : false;
+    if (!user || !isPasswordValid) {
+      throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+    }
+
+    if (user.accountStatus === 'SUSPENDED') {
+      throw new AppError(403, 'Account is suspended', 'ACCOUNT_SUSPENDED');
+    }
+
+    const rawRefreshToken = generateRefreshToken();
+    const refreshTokenHash = hashRefreshToken(rawRefreshToken);
+    const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
+
+    const session = await prisma.authSession.create({
+      data: {
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt,
+        userAgent: meta.userAgent?.slice(0, 255),
+        ipAddress: meta.ipAddress?.slice(0, 45),
+      },
+      select: { id: true },
+    });
+
+    const accessToken = await signAccessToken(
+      { userId: user.id, sessionId: session.id, role: user.role },
+      this.config.jwt,
+    );
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        accountStatus: user.accountStatus,
+      },
+      accessToken,
+      refreshToken: rawRefreshToken,
+      doctorVerificationStatus: user.doctorProfile?.verificationStatus,
+    };
+  }
+
+  async refreshSession(rawRefreshToken: string, meta: SessionMeta): Promise<AuthResult> {
+    if (!rawRefreshToken) {
+      throw new AppError(401, 'Refresh token required', 'UNAUTHORIZED');
+    }
+
+    const tokenHash = hashRefreshToken(rawRefreshToken);
+    const now = new Date();
+    const nextRawRefreshToken = generateRefreshToken();
+    const nextRefreshTokenHash = hashRefreshToken(nextRawRefreshToken);
+    const nextExpiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
+
+    const rotated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.authSession.findUnique({
+        where: { refreshTokenHash: tokenHash },
+        select: {
+          id: true,
+          userId: true,
+          revokedAt: true,
+          expiresAt: true,
+          user: {
+            select: {
+              id: true,
+              email: true,
+              role: true,
+              accountStatus: true,
+              doctorProfile: { select: { verificationStatus: true } },
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        throw new AppError(401, 'Invalid refresh session', 'INVALID_REFRESH_TOKEN');
+      }
+
+      if (existing.revokedAt !== null) {
+        // Reuse detected: revoke all active sessions for this user.
+        await tx.authSession.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        throw new AppError(401, 'Refresh token reuse detected', 'TOKEN_REUSE_DETECTED');
+      }
+
+      if (existing.expiresAt <= now) {
+        await tx.authSession.update({
+          where: { id: existing.id },
+          data: { revokedAt: now },
+        });
+        throw new AppError(401, 'Refresh session expired', 'REFRESH_EXPIRED');
+      }
+
+      if (existing.user.accountStatus === 'SUSPENDED') {
+        await tx.authSession.updateMany({
+          where: { userId: existing.userId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        throw new AppError(403, 'Account is suspended', 'ACCOUNT_SUSPENDED');
+      }
+
+      // Atomic compare-and-set to prevent concurrent refresh race conditions.
+      const claimed = await tx.authSession.updateMany({
+        where: { id: existing.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(401, 'Refresh session already rotated', 'CONCURRENT_REFRESH');
+      }
+
+      const nextSession = await tx.authSession.create({
+        data: {
+          userId: existing.userId,
+          refreshTokenHash: nextRefreshTokenHash,
+          expiresAt: nextExpiresAt,
+          userAgent: meta.userAgent?.slice(0, 255),
+          ipAddress: meta.ipAddress?.slice(0, 45),
+        },
+        select: { id: true },
+      });
+
+      return {
+        user: {
+          id: existing.user.id,
+          email: existing.user.email,
+          role: existing.user.role,
+          accountStatus: existing.user.accountStatus,
+        },
+        sessionId: nextSession.id,
+        verificationStatus: existing.user.doctorProfile?.verificationStatus,
+      };
+    });
+
+    const accessToken = await signAccessToken(
+      { userId: rotated.user.id, sessionId: rotated.sessionId, role: rotated.user.role },
+      this.config.jwt,
+    );
+
+    return {
+      user: rotated.user,
+      accessToken,
+      refreshToken: nextRawRefreshToken,
+      doctorVerificationStatus: rotated.verificationStatus,
+    };
+  }
+
+  async logout(rawRefreshToken: string | undefined, sessionId?: string): Promise<void> {
+    const now = new Date();
+    if (rawRefreshToken) {
+      const tokenHash = hashRefreshToken(rawRefreshToken);
+      await prisma.authSession.updateMany({
+        where: { refreshTokenHash: tokenHash, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      return;
+    }
+
+    if (sessionId) {
+      await prisma.authSession.updateMany({
+        where: { id: sessionId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    }
+  }
+
+  async getCurrentUser(userId: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+        emailVerifiedAt: true,
+        createdAt: true,
+        patientProfile: {
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+        doctorProfile: {
+          select: {
+            id: true,
+            fullName: true,
+            qualification: true,
+            registrationNumber: true,
+            registrationCouncil: true,
+            experienceYears: true,
+            bio: true,
+            consultationFee: true,
+            consultationDurationMin: true,
+            city: true,
+            area: true,
+            pinCode: true,
+            verificationStatus: true,
+            lastSubmittedAt: true,
+            verifiedAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    return user;
+  }
+}

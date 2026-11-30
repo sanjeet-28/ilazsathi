@@ -1,0 +1,59 @@
+import { z } from 'zod';
+
+const emailSchema = z
+  .string()
+  .trim()
+  .min(1, 'Email is required')
+  .max(255, 'Email is too long')
+  .email('Invalid email format')
+  .transform((val) => val.toLowerCase());
+
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password is too long')
+  .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must include at least one number');
+
+export const registerPatientSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  fullName: z.string().trim().min(2, 'Full name is required').max(150),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s]{7,20}$/, 'Invalid phone number format'),
+});
+
+export const registerDoctorSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  fullName: z.string().trim().min(2, 'Full name is required').max(150),
+  qualification: z.string().trim().min(2, 'Qualification is required').max(255),
+  registrationNumber: z.string().trim().min(2, 'Registration number is required').max(100),
+  registrationCouncil: z.string().trim().min(2, 'Registration council is required').max(150),
+  experienceYears: z.coerce.number().int().min(0).max(70),
+  bio: z.string().trim().max(2000).optional(),
+  consultationFee: z.coerce.number().min(0).max(100000).optional(),
+  consultationDurationMin: z.coerce.number().int().min(5).max(120).default(15),
+  city: z.string().trim().min(2, 'City is required').max(100),
+  area: z.string().trim().min(2, 'Area is required').max(150),
+  pinCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number'),
+  specializationIds: z
+    .array(z.string().uuid('Invalid specialization ID'))
+    .min(1, 'At least one specialization is required')
+    .max(5),
+});
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Password is required').max(128),
+});
+
+export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
+export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

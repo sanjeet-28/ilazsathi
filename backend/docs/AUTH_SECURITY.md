@@ -1,6 +1,6 @@
 # ilajsathi.com — Authentication & Security Design
 
-> **Status:** Design specification for upcoming authentication phases. No auth packages or endpoints are implemented in Phase 2.
+> **Status:** Implemented in Phase 4B (`/api/v1/auth/*` and RBAC middlewares). Document upload (`multer`) remains deferred to the doctor verification phase.
 
 ---
 
@@ -11,13 +11,14 @@
 
 ## 2. Password Hashing & Email Normalization
 - **Email normalization**: Trim whitespace and lowercase (`email.trim().toLowerCase()`) before validation, storage, and lookup. Uniqueness is enforced at the database level (`User.email @unique`).
-- **Password hashing**: Hash passwords using `argon2` (Argon2id) or `bcryptjs` (cost factor `>= 12`). Never store or log plaintext passwords.
+- **Password hashing**: Hash passwords using **Argon2id** (`argon2@0.45.2`) with OWASP minimum parameters: `memoryCost: 19456` (19 MiB), `timeCost: 2`, `parallelism: 1`. Never store or log plaintext passwords.
 
 ## 3. Session, Access Token & Refresh Token Strategy
-- **Access Token**: Short-lived signed JWT (`15m` expiry) containing `{ sub: userId, role }`, sent via `Authorization: Bearer <token>`.
-- **Refresh Token**: Long-lived opaque random token (`7d` expiry) stored in an `HttpOnly`, `SameSite=Lax` (or `Strict`), `Secure` (in production) cookie.
-- **Database Storage (`AuthSession`)**: Only a cryptographic hash (`SHA-256` or `HMAC-SHA256`) of the refresh token is stored in `AuthSession.refreshTokenHash`.
-- **Rotation & Reuse Detection**: Each `/auth/refresh` call revokes the old session (`revokedAt = now()`) and issues a new `AuthSession`. Presenting a previously revoked refresh token triggers revocation of all active sessions for that user.
+- **Access Token**: Short-lived `HS256` JWT (`15m` expiry) signed with `jose`, containing `sub` (`userId`), `sid` (`sessionId`), `role`, `iss`, and `aud`, sent via `Authorization: Bearer <token>` and kept in frontend memory (never `localStorage`).
+- **Refresh Token**: Long-lived opaque random token (`crypto.randomBytes(48)`, `7d` expiry) stored in an `HttpOnly`, `SameSite=Lax`, `Secure` (in production) cookie (`ilajsathi_refresh_token`) scoped to `/api/v1/auth` with no `Domain` attribute.
+- **Database Storage (`AuthSession`)**: Only a `SHA-256` hash of the refresh token is stored in `AuthSession.refreshTokenHash`.
+- **Atomic Rotation & Reuse Detection**: Each `/auth/refresh` call atomically claims the active session (`updateMany` where `revokedAt: null`) inside `prisma.$transaction`, issues a new `AuthSession`, and rotates the cookie. Presenting a previously revoked refresh token revokes all active sessions for that user.
+- **CSRF / Origin Protection**: Cookie-authenticated routes (`/refresh`, `/logout`) enforce exact-origin checks against `FRONTEND_URL` alongside `SameSite=Lax` and strict CORS (`credentials: true`).
 - **Logout**: Marks the current `AuthSession.revokedAt = now()` and clears the refresh cookie.
 
 ## 4. Rate Limiting & Account Protection

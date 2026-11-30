@@ -1,6 +1,6 @@
 # ilajsathi.com — Proposed REST API Design (`/api/v1`)
 
-> **Status:** Documentation only. Endpoints below are not implemented in Phase 2 (only `GET /api/v1/health` is active).
+> **Status:** `GET /api/v1/health` and `/api/v1/auth/*` (Phase 4B) are implemented. Patient, Doctor profile/verification, Public Discovery, and Admin endpoints remain planned for upcoming phases.
 
 ---
 

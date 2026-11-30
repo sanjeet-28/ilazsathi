@@ -1,0 +1,47 @@
+import { Router } from 'express';
+import {
+  createAuthenticateMiddleware,
+  createCsrfOriginCheck,
+  loginRateLimiter,
+  refreshRateLimiter,
+  registerRateLimiter,
+} from '../../middlewares/auth.js';
+import type { JwtConfig } from '../../utils/tokens.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
+
+export interface AuthRouterConfig {
+  frontendUrl: string;
+  isProduction: boolean;
+  jwt: JwtConfig;
+  refreshTokenTtlDays: number;
+}
+
+export function createAuthRouter(config: AuthRouterConfig): Router {
+  const router = Router();
+  const authService = new AuthService({
+    jwt: config.jwt,
+    refreshTokenTtlDays: config.refreshTokenTtlDays,
+  });
+  const controller = new AuthController(
+    authService,
+    config.isProduction,
+    config.refreshTokenTtlDays,
+  );
+
+  const authenticate = createAuthenticateMiddleware({
+    secret: config.jwt.secret,
+    issuer: config.jwt.issuer,
+    audience: config.jwt.audience,
+  });
+  const verifyCsrfOrigin = createCsrfOriginCheck(config.frontendUrl);
+
+  router.post('/register/patient', registerRateLimiter, controller.registerPatient);
+  router.post('/register/doctor', registerRateLimiter, controller.registerDoctor);
+  router.post('/login', loginRateLimiter, controller.login);
+  router.post('/refresh', refreshRateLimiter, verifyCsrfOrigin, controller.refresh);
+  router.post('/logout', verifyCsrfOrigin, controller.logout);
+  router.get('/me', authenticate, controller.me);
+
+  return router;
+}
