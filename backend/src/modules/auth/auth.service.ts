@@ -38,15 +38,31 @@ export interface AuthResult {
   doctorVerificationStatus?: VerificationStatus;
 }
 
+// Constant-time dummy Argon2id hash used when login email does not exist.
+const DUMMY_ARGON2_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+function isPrismaUniqueError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
 function getRefreshExpiryDate(ttlDays: number): Date {
   return new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 }
 
 export class AuthService {
-  constructor(private readonly config: AuthServiceConfig) {}
+  constructor(
+    private readonly config: AuthServiceConfig,
+    private readonly db: typeof prisma = prisma,
+  ) {}
 
   async registerPatient(input: RegisterPatientInput, meta: SessionMeta): Promise<AuthResult> {
-    const existing = await prisma.user.findUnique({
+    const existing = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
     });
@@ -63,41 +79,56 @@ export class AuthService {
     const refreshTokenHash = hashRefreshToken(rawRefreshToken);
     const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
-    const { user, session } = await prisma.$transaction(async (tx) => {
-      const createdUser = await tx.user.create({
-        data: {
-          email: input.email,
-          passwordHash,
-          role: 'PATIENT',
-          accountStatus: 'ACTIVE',
-          patientProfile: {
-            create: {
-              fullName: input.fullName,
-              phone: input.phone,
+    let user;
+    let session;
+    try {
+      const created = await this.db.$transaction(async (tx) => {
+        const createdUser = await tx.user.create({
+          data: {
+            email: input.email,
+            passwordHash,
+            role: 'PATIENT',
+            accountStatus: 'ACTIVE',
+            patientProfile: {
+              create: {
+                fullName: input.fullName,
+                phone: input.phone,
+              },
             },
           },
-        },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          accountStatus: true,
-        },
-      });
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            accountStatus: true,
+          },
+        });
 
-      const createdSession = await tx.authSession.create({
-        data: {
-          userId: createdUser.id,
-          refreshTokenHash,
-          expiresAt,
-          userAgent: meta.userAgent?.slice(0, 255),
-          ipAddress: meta.ipAddress?.slice(0, 45),
-        },
-        select: { id: true },
-      });
+        const createdSession = await tx.authSession.create({
+          data: {
+            userId: createdUser.id,
+            refreshTokenHash,
+            expiresAt,
+            userAgent: meta.userAgent?.slice(0, 255),
+            ipAddress: meta.ipAddress?.slice(0, 45),
+          },
+          select: { id: true },
+        });
 
-      return { user: createdUser, session: createdSession };
-    });
+        return { user: createdUser, session: createdSession };
+      });
+      user = created.user;
+      session = created.session;
+    } catch (err) {
+      if (isPrismaUniqueError(err)) {
+        throw new AppError(
+          409,
+          'Unable to complete registration with the provided details.',
+          'REGISTRATION_CONFLICT',
+        );
+      }
+      throw err;
+    }
 
     const accessToken = await signAccessToken(
       { userId: user.id, sessionId: session.id, role: user.role },
@@ -108,7 +139,7 @@ export class AuthService {
   }
 
   async registerDoctor(input: RegisterDoctorInput, meta: SessionMeta): Promise<AuthResult> {
-    const existingEmail = await prisma.user.findUnique({
+    const existingEmail = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
     });
@@ -120,7 +151,7 @@ export class AuthService {
       );
     }
 
-    const existingReg = await prisma.doctorProfile.findUnique({
+    const existingReg = await this.db.doctorProfile.findUnique({
       where: {
         registrationNumber_registrationCouncil: {
           registrationNumber: input.registrationNumber,
@@ -138,7 +169,7 @@ export class AuthService {
     }
 
     const uniqueSpecIds = [...new Set(input.specializationIds)];
-    const validSpecs = await prisma.specialization.findMany({
+    const validSpecs = await this.db.specialization.findMany({
       where: { id: { in: uniqueSpecIds }, isActive: true },
       select: { id: true },
     });
@@ -151,66 +182,83 @@ export class AuthService {
     const refreshTokenHash = hashRefreshToken(rawRefreshToken);
     const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
-    const { user, session, verificationStatus } = await prisma.$transaction(async (tx) => {
-      const createdUser = await tx.user.create({
-        data: {
-          email: input.email,
-          passwordHash,
-          role: 'DOCTOR',
-          accountStatus: 'ACTIVE',
-          doctorProfile: {
-            create: {
-              fullName: input.fullName,
-              qualification: input.qualification,
-              registrationNumber: input.registrationNumber,
-              registrationCouncil: input.registrationCouncil,
-              experienceYears: input.experienceYears,
-              bio: input.bio,
-              consultationFee: input.consultationFee,
-              consultationDurationMin: input.consultationDurationMin,
-              city: input.city,
-              area: input.area,
-              pinCode: input.pinCode,
-              verificationStatus: 'PENDING',
-              specializations: {
-                create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
+    let user;
+    let session;
+    let verificationStatus;
+    try {
+      const created = await this.db.$transaction(async (tx) => {
+        const createdUser = await tx.user.create({
+          data: {
+            email: input.email,
+            passwordHash,
+            role: 'DOCTOR',
+            accountStatus: 'ACTIVE',
+            doctorProfile: {
+              create: {
+                fullName: input.fullName,
+                qualification: input.qualification,
+                registrationNumber: input.registrationNumber,
+                registrationCouncil: input.registrationCouncil,
+                experienceYears: input.experienceYears,
+                bio: input.bio,
+                consultationFee: input.consultationFee,
+                consultationDurationMin: input.consultationDurationMin,
+                city: input.city,
+                area: input.area,
+                pinCode: input.pinCode,
+                verificationStatus: 'PENDING',
+                specializations: {
+                  create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
+                },
               },
             },
           },
-        },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          accountStatus: true,
-          doctorProfile: {
-            select: { verificationStatus: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            accountStatus: true,
+            doctorProfile: {
+              select: { verificationStatus: true },
+            },
           },
-        },
-      });
+        });
 
-      const createdSession = await tx.authSession.create({
-        data: {
-          userId: createdUser.id,
-          refreshTokenHash,
-          expiresAt,
-          userAgent: meta.userAgent?.slice(0, 255),
-          ipAddress: meta.ipAddress?.slice(0, 45),
-        },
-        select: { id: true },
-      });
+        const createdSession = await tx.authSession.create({
+          data: {
+            userId: createdUser.id,
+            refreshTokenHash,
+            expiresAt,
+            userAgent: meta.userAgent?.slice(0, 255),
+            ipAddress: meta.ipAddress?.slice(0, 45),
+          },
+          select: { id: true },
+        });
 
-      return {
-        user: {
-          id: createdUser.id,
-          email: createdUser.email,
-          role: createdUser.role,
-          accountStatus: createdUser.accountStatus,
-        },
-        session: createdSession,
-        verificationStatus: createdUser.doctorProfile?.verificationStatus,
-      };
-    });
+        return {
+          user: {
+            id: createdUser.id,
+            email: createdUser.email,
+            role: createdUser.role,
+            accountStatus: createdUser.accountStatus,
+          },
+          session: createdSession,
+          verificationStatus: createdUser.doctorProfile?.verificationStatus,
+        };
+      });
+      user = created.user;
+      session = created.session;
+      verificationStatus = created.verificationStatus;
+    } catch (err) {
+      if (isPrismaUniqueError(err)) {
+        throw new AppError(
+          409,
+          'Unable to complete registration with the provided details.',
+          'REGISTRATION_CONFLICT',
+        );
+      }
+      throw err;
+    }
 
     const accessToken = await signAccessToken(
       { userId: user.id, sessionId: session.id, role: user.role },
@@ -226,7 +274,7 @@ export class AuthService {
   }
 
   async login(input: LoginInput, meta: SessionMeta): Promise<AuthResult> {
-    const user = await prisma.user.findUnique({
+    const user = await this.db.user.findUnique({
       where: { email: input.email },
       select: {
         id: true,
@@ -240,7 +288,9 @@ export class AuthService {
       },
     });
 
-    const isPasswordValid = user ? await verifyPassword(user.passwordHash, input.password) : false;
+    const isPasswordValid = user
+      ? await verifyPassword(user.passwordHash, input.password)
+      : await verifyPassword(DUMMY_ARGON2_HASH, input.password).then(() => false);
     if (!user || !isPasswordValid) {
       throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
     }
@@ -253,7 +303,7 @@ export class AuthService {
     const refreshTokenHash = hashRefreshToken(rawRefreshToken);
     const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
-    const session = await prisma.authSession.create({
+    const session = await this.db.authSession.create({
       data: {
         userId: user.id,
         refreshTokenHash,
@@ -293,7 +343,7 @@ export class AuthService {
     const nextRefreshTokenHash = hashRefreshToken(nextRawRefreshToken);
     const nextExpiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
-    const rotated = await prisma.$transaction(async (tx) => {
+    const rotated = await this.db.$transaction(async (tx) => {
       const existing = await tx.authSession.findUnique({
         where: { refreshTokenHash: tokenHash },
         select: {
@@ -391,7 +441,7 @@ export class AuthService {
     const now = new Date();
     if (rawRefreshToken) {
       const tokenHash = hashRefreshToken(rawRefreshToken);
-      await prisma.authSession.updateMany({
+      await this.db.authSession.updateMany({
         where: { refreshTokenHash: tokenHash, revokedAt: null },
         data: { revokedAt: now },
       });
@@ -399,7 +449,7 @@ export class AuthService {
     }
 
     if (sessionId) {
-      await prisma.authSession.updateMany({
+      await this.db.authSession.updateMany({
         where: { id: sessionId, revokedAt: null },
         data: { revokedAt: now },
       });
@@ -407,7 +457,7 @@ export class AuthService {
   }
 
   async getCurrentUser(userId: string) {
-    const user = await prisma.user.findUnique({
+    const user = await this.db.user.findUnique({
       where: { id: userId },
       select: {
         id: true,

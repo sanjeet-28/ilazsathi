@@ -6,6 +6,7 @@ function startServer(): void {
   const app = createApp({
     frontendUrl: env.FRONTEND_URL,
     isProduction: env.NODE_ENV === 'production',
+    trustProxy: env.TRUST_PROXY,
     jwt: {
       secret: env.JWT_ACCESS_SECRET,
       issuer: env.JWT_ISSUER,

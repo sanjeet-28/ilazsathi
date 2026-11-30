@@ -152,7 +152,9 @@ export class AuthController {
         },
       });
     } catch (err) {
-      res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction));
+      if (err instanceof AppError && err.statusCode < 500) {
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction));
+      }
       next(err);
     }
   };

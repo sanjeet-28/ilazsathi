@@ -57,12 +57,32 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Verified `npx prisma validate`, `npm run typecheck`, `npm run build`, `npm run db:check`, and `GET /api/v1/health` (HTTP 200) all pass.
 - Confirmed 0 records inserted (`User`: 0, `Specialization`: 0; no seed data or admin account created).
 
+### Phase 4A — Authentication Preparation (Plan & Dependency Proposal)
+- Reviewed `User`, `PatientProfile`, `DoctorProfile`, `AuthSession` models, `backend/docs/AUTH_SECURITY.md`, and Express 5 ESM setup.
+- Verified minimal, Node.js `v25.2.1`-compatible auth dependencies on npm (not installed yet, awaiting approval):
+  `bcryptjs@^3.0.3`, `jose@^6.2.18`, `cookie-parser@^1.4.7`, `@types/cookie-parser@^1.4.10`, `express-rate-limit@^8.7.5`.
+- Finalized architecture for patient/doctor registration, login, `jose` short-lived JWT access tokens, opaque refresh-token rotation in `AuthSession` (`HttpOnly` cookies), logout/revocation, `/api/v1/auth/me`, RBAC middleware, and idempotent specialization + env-driven `ADMIN` seed script.
+
+### Phase 4B — Authentication Implementation
+- Installed approved packages in `backend/`: `argon2@0.45.2`, `jose@6.2.18`, `cookie-parser@1.4.7`, `express-rate-limit@8.7.5`, `@types/cookie-parser@1.4.10`.
+- Benchmarked Argon2id (`19456` KiB / 19 MiB, `timeCost: 2`, `parallelism: 1`) on Node `v25.2.1` (`63ms` hash / `62ms` verify).
+- Implemented `backend/src/config/env.ts`, `backend/src/utils/errors.ts`, `backend/src/utils/password.ts`, `backend/src/utils/tokens.ts`, `backend/src/middlewares/auth.ts` (`authenticate`, `authorizeRoles`, `requireApprovedDoctor`, `verifyCsrfOrigin`, rate limiters), and `backend/src/modules/auth/*` (`register/patient`, `register/doctor`, `login`, `refresh`, `logout`, `me`).
+- Updated `backend/.env.example` and generated local `JWT_ACCESS_SECRET` in `backend/.env` (redacted).
+- Created `backend/prisma/seed.ts` (`npm run db:seed`) for the 8 specializations and env-configured `ADMIN` account (NOT executed yet).
+- Added unit tests in `backend/src/tests/auth.test.ts` (`npm test`, 5/5 passed) and updated `AUTH_SECURITY.md` & `API_DESIGN.md`.
+
+### Phase 4C — Authentication Security Audit
+- Audited auth service, controllers, routes, validators, Argon2id/JWT/refresh-token utilities, CSRF/CORS, rate limiting, and `seed.ts`.
+- Hardened `verifyCsrfOrigin` (`Sec-Fetch-Site: cross-site` rejection + `Referer` fallback check), added configurable `TRUST_PROXY` (`app.set('trust proxy', ...)`) for accurate IP rate limiting behind proxies, added constant-time dummy Argon2id verification on missing-email login, mapped concurrent `P2002` registration races to `409 REGISTRATION_CONFLICT`, and avoided clearing refresh cookies on transient 5xx errors.
+- Expanded `backend/src/tests/auth.test.ts` to 11 security tests (11/11 passed); `npm run typecheck` and `npm run build` passed.
+- Reconciled canonical `progress.txt` while preserving `progress.md` and local `frontend/vite.config.ts`.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 public homepage, Phase 2 Prisma schema & design docs, Phase 3A Prisma MySQL connection, Phase 3B migration SQL & preflight, and Phase 3C initial MySQL migration applied to `ilazsathi_db`.
+- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), and Phase 4B backend authentication & RBAC implementation.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
@@ -79,6 +99,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 - **2026-11-30 14:43:01 +0530** — `17fad22` (`17fad227595aedfd7fa9edfe9def6e2db2183c94`)
   - Message: `feat: apply initial MySQL database migration`
+  - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
+- **2026-11-30 14:58:40 +0530** — `97050a7` (`97050a7733338d42016909614d81278c91264e11`)
+  - Message: `feat: implement secure patient and doctor authentication`
   - Branch / Push Status: `main` — Pushed to `origin/main` (`https://github.com/sanjeet-28/ilazsathi.git`)
 
 ### Pending / Next Steps

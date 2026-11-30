@@ -9,6 +9,7 @@ import type { JwtConfig } from './utils/tokens.js';
 export interface AppConfig {
   frontendUrl: string;
   isProduction?: boolean;
+  trustProxy?: number;
   jwt?: JwtConfig;
   refreshTokenTtlDays?: number;
 }
@@ -16,6 +17,7 @@ export interface AppConfig {
 export function createApp(config: AppConfig): express.Express {
   const app = express();
 
+  app.set('trust proxy', config.trustProxy ?? 0);
   app.use(helmet());
   app.use(
     cors({

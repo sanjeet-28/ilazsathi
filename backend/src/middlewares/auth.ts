@@ -5,7 +5,10 @@ import type { UserRole } from '../generated/prisma/enums.js';
 import { AppError } from '../utils/errors.js';
 import { verifyAccessToken, type JwtConfig } from '../utils/tokens.js';
 
-export function createAuthenticateMiddleware(jwtConfig: Omit<JwtConfig, 'expiresIn'>) {
+export function createAuthenticateMiddleware(
+  jwtConfig: Omit<JwtConfig, 'expiresIn'>,
+  db: typeof prisma = prisma,
+) {
   return async function authenticate(
     req: Request,
     _res: Response,
@@ -29,7 +32,7 @@ export function createAuthenticateMiddleware(jwtConfig: Omit<JwtConfig, 'expires
         throw new AppError(401, 'Invalid or expired access token', 'INVALID_TOKEN');
       }
 
-      const session = await prisma.authSession.findUnique({
+      const session = await db.authSession.findUnique({
         where: { id: claims.sessionId },
         select: {
           id: true,
@@ -95,42 +98,70 @@ export function authorizeRoles(...allowedRoles: UserRole[]) {
  * Guards future doctor discovery/appointment actions so only ACTIVE, APPROVED doctors proceed.
  * Pending doctors are intentionally NOT blocked from ordinary login or managing their own profile.
  */
-export async function requireApprovedDoctor(
-  req: Request,
-  _res: Response,
-  next: NextFunction,
-): Promise<void> {
-  try {
-    if (!req.auth || req.auth.role !== 'DOCTOR') {
-      throw new AppError(403, 'Doctor access required', 'FORBIDDEN');
+export function createRequireApprovedDoctor(db: typeof prisma = prisma) {
+  return async function requireApprovedDoctor(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      if (!req.auth || req.auth.role !== 'DOCTOR') {
+        throw new AppError(403, 'Doctor access required', 'FORBIDDEN');
+      }
+
+      const doctor = await db.doctorProfile.findUnique({
+        where: { userId: req.auth.userId },
+        select: { verificationStatus: true },
+      });
+
+      if (!doctor || doctor.verificationStatus !== 'APPROVED') {
+        throw new AppError(
+          403,
+          'Doctor profile must be approved by an administrator for this action',
+          'DOCTOR_NOT_APPROVED',
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
     }
-
-    const doctor = await prisma.doctorProfile.findUnique({
-      where: { userId: req.auth.userId },
-      select: { verificationStatus: true },
-    });
-
-    if (!doctor || doctor.verificationStatus !== 'APPROVED') {
-      throw new AppError(
-        403,
-        'Doctor profile must be approved by an administrator for this action',
-        'DOCTOR_NOT_APPROVED',
-      );
-    }
-
-    next();
-  } catch (err) {
-    next(err);
-  }
+  };
 }
+
+export const requireApprovedDoctor = createRequireApprovedDoctor();
 
 export function createCsrfOriginCheck(allowedOrigin: string) {
   return function verifyCsrfOrigin(req: Request, _res: Response, next: NextFunction): void {
-    const origin = req.headers.origin;
-    if (origin && origin !== allowedOrigin) {
-      next(new AppError(403, 'Origin not allowed', 'CSRF_ORIGIN_MISMATCH'));
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (fetchSite === 'cross-site') {
+      next(new AppError(403, 'Cross-site request blocked', 'CSRF_ORIGIN_MISMATCH'));
       return;
     }
+
+    const origin = req.headers.origin;
+    if (origin !== undefined) {
+      if (origin !== allowedOrigin) {
+        next(new AppError(403, 'Origin not allowed', 'CSRF_ORIGIN_MISMATCH'));
+        return;
+      }
+      next();
+      return;
+    }
+
+    const referer = req.headers.referer;
+    if (referer) {
+      try {
+        if (new URL(referer).origin !== allowedOrigin) {
+          next(new AppError(403, 'Referer origin not allowed', 'CSRF_ORIGIN_MISMATCH'));
+          return;
+        }
+      } catch {
+        next(new AppError(403, 'Invalid referer header', 'CSRF_ORIGIN_MISMATCH'));
+        return;
+      }
+    }
+
     next();
   };
 }
