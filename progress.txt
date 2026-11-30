@@ -98,12 +98,19 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Implemented Admin verification endpoints (`/api/v1/admin/doctors`, `/:id`, `/:id/documents/:documentId`, `/:id/decision`) with transactional `DoctorProfile`, `DoctorDocument`, `DoctorVerificationReview`, and `AdminActivityLog` updates.
 - Built functional Doctor and Admin dashboards in `frontend/` and added 6 verification/upload/ownership/audit tests (`17/17` total passing).
 
+### Phase 7 — Doctor Discovery & Appointment Booking
+- Enhanced public `GET /api/v1/doctors` (name, specialization, city, area, PIN code, pagination, strictly `APPROVED` + `ACTIVE`) and added `GET /api/v1/doctors/:id` and `GET /api/v1/doctors/:id/slots?date=YYYY-MM-DD` (`Asia/Kolkata` timezone).
+- Implemented doctor availability management (`GET/PUT /api/v1/doctors/me/availability`) with duplicate/overlap validation.
+- Implemented transactional appointment APIs (`POST /api/v1/appointments`, `GET /api/v1/appointments/me`, `POST /api/v1/appointments/:id/decision`, `POST /api/v1/appointments/:id/cancel`) with `FOR UPDATE` row locking, `PENDING` default, 12-hour patient cancellation cutoff, and mandatory doctor cancellation reason.
+- Built `/doctors` search page, `/doctors/:id` profile & slot-booking page, functional homepage search, and Patient/Doctor appointment management dashboards.
+- Added 6 Phase 7 tests (`23/23` total passing); backend & frontend `typecheck` & `build`, `db:check`, `/health`, and `/doctors` checks all passed.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0 foundation, Phase 1 homepage, Phase 2 schema & docs, Phase 3A/3B/3C MySQL migration (`20261129_init`), Phase 4B/4C/4D auth + security audit + initial DB seed, Phase 5 frontend auth integration, and Phase 6 doctor onboarding & admin verification.
+- Phase 0–7 complete: Foundation, Homepage, Prisma MySQL Schema & Migration, Auth & Security Audit, Initial DB Seed, Frontend Auth Integration, Doctor Onboarding & Admin Verification, and Doctor Discovery & Appointment Booking.
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

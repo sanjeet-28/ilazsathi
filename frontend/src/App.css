@@ -1201,3 +1201,187 @@ main {
   gap: 10px;
   margin-top: 12px;
 }
+
+/* Phase 7 Discovery, Slots & Appointments */
+.search-panel--spaced {
+  margin-bottom: 24px;
+}
+
+.search-grid--filters {
+  grid-template-columns: 1.2fr 1.1fr 1fr 1fr 0.8fr auto;
+}
+
+.search-grid--filters select {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.results-summary {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+.doctor-results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+
+.doctor-result-card {
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doctor-result-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--color-navy);
+}
+
+.doctor-qual {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-primary);
+  font-size: 0.925rem;
+}
+
+.doctor-card-footer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.doctor-fee {
+  font-weight: 600;
+  color: var(--color-navy);
+  font-size: 0.925rem;
+}
+
+.pagination-bar {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.breadcrumb-row {
+  margin-bottom: 16px;
+}
+
+.breadcrumb-row a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.slot-btn {
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid var(--color-primary);
+  border-radius: 6px;
+  background-color: var(--color-bg);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.slot-btn:hover:not(:disabled) {
+  background-color: var(--color-tint);
+}
+
+.slot-btn--selected {
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.slot-btn:disabled {
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.profile-dl--row {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.appt-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.appt-item--col {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.cancel-inline {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cancel-inline input {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.status-pill--confirmed {
+  color: #065f46;
+  background-color: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.status-pill--cancelled,
+.status-pill--completed {
+  color: var(--color-navy);
+  background-color: var(--color-tint);
+  border-color: var(--color-border);
+}
+
+@media (max-width: 1024px) {
+  .search-grid--filters {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .doctor-results-grid,
+  .profile-dl--row,
+  .search-grid--filters {
+    grid-template-columns: 1fr;
+  }
+
+  .slot-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -3,6 +3,8 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { DoctorDashboardPage } from './pages/DoctorDashboardPage';
+import { DoctorProfilePage } from './pages/DoctorProfilePage';
+import { DoctorsSearchPage } from './pages/DoctorsSearchPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
@@ -15,6 +17,8 @@ export function App() {
       <AuthProvider>
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/doctors" element={<DoctorsSearchPage />} />
+          <Route path="/doctors/:id" element={<DoctorProfilePage />} />
           <Route
             path="/login"
             element={

@@ -6,7 +6,7 @@ import { getDashboardPathForRole } from '../types/auth';
 
 const NAV_LINKS = [
   { href: '/#top', label: 'Home' },
-  { href: '/#find-doctors', label: 'Find Doctors' },
+  { href: '/doctors', label: 'Find Doctors' },
   { href: '/#specialities', label: 'Specialities' },
   { href: '/#help-advice', label: 'Help & Advice' },
   { href: '/#about', label: 'About Us' },

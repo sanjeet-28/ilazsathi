@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
+import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createDoctorsRouter } from './modules/doctors/doctors.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
@@ -59,6 +60,7 @@ export function createApp(config: AppConfig): express.Express {
 
   app.use('/api/v1/specializations', createSpecializationsRouter());
   app.use('/api/v1/doctors', createDoctorsRouter(jwtConfig));
+  app.use('/api/v1/appointments', createAppointmentsRouter(jwtConfig));
   app.use('/api/v1/admin', createAdminRouter(jwtConfig));
 
   app.use((_req: Request, res: Response) => {

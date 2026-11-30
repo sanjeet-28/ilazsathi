@@ -1,0 +1,283 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Footer } from '../components/Footer';
+import { Header } from '../components/Header';
+import { useAuth } from '../context/AuthContext';
+import { ApiClientError } from '../services/apiClient';
+import { createAppointmentRequest } from '../services/appointmentService';
+import {
+  getPublicDoctorByIdRequest,
+  getPublicDoctorSlotsRequest,
+  type DoctorSlotDto,
+  type PublicDoctorDetailDto,
+} from '../services/doctorService';
+import { getTodayIstDateInput, WEEKDAY_NAMES } from '../utils/dateTime';
+
+export function DoctorProfilePage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [doctor, setDoctor] = useState<PublicDoctorDetailDto | null>(null);
+  const [loadingDoctor, setLoadingDoctor] = useState(true);
+  const [doctorError, setDoctorError] = useState('');
+
+  const [selectedDate, setSelectedDate] = useState(getTodayIstDateInput());
+  const [slots, setSlots] = useState<DoctorSlotDto[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [selectedSlotStart, setSelectedSlotStart] = useState('');
+  const [patientNote, setPatientNote] = useState('');
+
+  const [booking, setBooking] = useState(false);
+  const [bookingMessage, setBookingMessage] = useState('');
+  const [bookingError, setBookingError] = useState('');
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setLoadingDoctor(true);
+    getPublicDoctorByIdRequest(id)
+      .then((doc) => {
+        if (active) setDoctor(doc);
+      })
+      .catch((err) => {
+        if (active) {
+          setDoctorError(
+            err instanceof ApiClientError ? err.message : 'Doctor profile is unavailable.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingDoctor(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id || !doctor) return;
+    let active = true;
+    setLoadingSlots(true);
+    setSelectedSlotStart('');
+    getPublicDoctorSlotsRequest(id, selectedDate)
+      .then((res) => {
+        if (active) setSlots(res.slots);
+      })
+      .catch(() => {
+        if (active) setSlots([]);
+      })
+      .finally(() => {
+        if (active) setLoadingSlots(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, doctor, selectedDate]);
+
+  async function handleBook(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!id || !selectedSlotStart) return;
+    setBookingError('');
+    setBookingMessage('');
+
+    if (!user) {
+      navigate('/login', { state: { from: `/doctors/${id}` } });
+      return;
+    }
+
+    setBooking(true);
+    try {
+      await createAppointmentRequest({
+        doctorId: id,
+        scheduledStart: selectedSlotStart,
+        ...(patientNote.trim() ? { patientNote: patientNote.trim() } : {}),
+      });
+      setBookingMessage(
+        'Appointment request submitted (PENDING doctor confirmation). View it in your Patient Dashboard.',
+      );
+      setSelectedSlotStart('');
+      setPatientNote('');
+      const refreshed = await getPublicDoctorSlotsRequest(id, selectedDate);
+      setSlots(refreshed.slots);
+    } catch (err) {
+      setBookingError(err instanceof ApiClientError ? err.message : 'Unable to book slot.');
+    } finally {
+      setBooking(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <Header />
+
+      <main className="dashboard-main">
+        <div className="container">
+          <div className="breadcrumb-row">
+            <Link to="/doctors">&larr; Back to Doctor Search</Link>
+          </div>
+
+          {loadingDoctor ? (
+            <div className="dashboard-card">
+              <p>Loading doctor profile...</p>
+            </div>
+          ) : doctorError || !doctor ? (
+            <div className="form-feedback form-feedback--error" role="alert">
+              {doctorError || 'Doctor profile not found.'}
+            </div>
+          ) : (
+            <div className="dashboard-grid">
+              <section className="dashboard-card">
+                <div className="card-top-row">
+                  <h1>{doctor.fullName}</h1>
+                  <span className="status-pill status-pill--approved">Verified Doctor</span>
+                </div>
+                <p className="doctor-qual">{doctor.qualification}</p>
+                <p>{doctor.bio || 'No biography provided.'}</p>
+
+                <dl className="profile-dl">
+                  <div>
+                    <dt>Specializations</dt>
+                    <dd>{doctor.specializations.map((s) => s.specialization.name).join(', ')}</dd>
+                  </div>
+                  <div>
+                    <dt>Experience</dt>
+                    <dd>{doctor.experienceYears} years</dd>
+                  </div>
+                  <div>
+                    <dt>Practice Location</dt>
+                    <dd>
+                      {doctor.area}, {doctor.city} - {doctor.pinCode}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Consultation Fee &amp; Duration</dt>
+                    <dd>
+                      {doctor.consultationFee !== null
+                        ? `INR ${doctor.consultationFee}`
+                        : 'Consult clinic'}{' '}
+                      · {doctor.consultationDurationMin} mins
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="doc-list-wrap">
+                  <h3>Weekly Schedule (Asia/Kolkata)</h3>
+                  {doctor.availabilities.length === 0 ? (
+                    <p className="field-hint">No weekly availability windows configured yet.</p>
+                  ) : (
+                    <ul className="doc-list">
+                      {doctor.availabilities.map((w) => (
+                        <li key={w.id} className="doc-item">
+                          <strong>{WEEKDAY_NAMES[w.dayOfWeek]}</strong>
+                          <span>
+                            {w.startTime} – {w.endTime} IST ({w.slotDurationMin}m slots)
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+
+              <section className="dashboard-card">
+                <h2>Book an Appointment</h2>
+                <p className="field-hint">
+                  All slot times are shown in <strong>Asia/Kolkata (IST)</strong>. New requests
+                  start as <strong>PENDING</strong> until confirmed by the doctor.
+                </p>
+
+                <form className="auth-form" onSubmit={handleBook}>
+                  <div className="field-group">
+                    <label htmlFor="slot-date">Select Date</label>
+                    <input
+                      id="slot-date"
+                      type="date"
+                      min={getTodayIstDateInput()}
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="field-group">
+                    <span className="field-label">Available Time Slots</span>
+                    {loadingSlots ? (
+                      <p className="field-hint">Loading slots...</p>
+                    ) : slots.length === 0 ? (
+                      <p className="field-hint">No slots available on this date.</p>
+                    ) : (
+                      <div className="slot-grid">
+                        {slots.map((slot) => {
+                          const selected = selectedSlotStart === slot.scheduledStart;
+                          return (
+                            <button
+                              key={slot.scheduledStart}
+                              type="button"
+                              disabled={!slot.isAvailable}
+                              className={`slot-btn ${selected ? 'slot-btn--selected' : ''}`}
+                              onClick={() => setSelectedSlotStart(slot.scheduledStart)}
+                            >
+                              {slot.labelIst}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="field-group">
+                    <label htmlFor="patient-note">Visit Reason / Note (Optional)</label>
+                    <textarea
+                      id="patient-note"
+                      rows={2}
+                      maxLength={500}
+                      placeholder="Brief reason for consultation"
+                      value={patientNote}
+                      onChange={(e) => setPatientNote(e.target.value)}
+                    />
+                  </div>
+
+                  {bookingMessage && (
+                    <div className="form-feedback form-feedback--info" role="status">
+                      {bookingMessage}{' '}
+                      <Link to="/patient/dashboard">Go to Patient Dashboard</Link>
+                    </div>
+                  )}
+                  {bookingError && (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      {bookingError}
+                    </div>
+                  )}
+
+                  {!user ? (
+                    <Link
+                      to="/login"
+                      state={{ from: `/doctors/${doctor.id}` }}
+                      className="btn btn-primary btn-block"
+                    >
+                      Sign In as Patient to Book
+                    </Link>
+                  ) : user.role !== 'PATIENT' ? (
+                    <p className="field-hint">
+                      Only patient accounts can request appointments.
+                    </p>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-block"
+                      disabled={!selectedSlotStart || booking}
+                    >
+                      {booking ? 'Submitting Request...' : 'Request Appointment'}
+                    </button>
+                  )}
+                </form>
+              </section>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

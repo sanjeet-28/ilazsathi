@@ -3,6 +3,9 @@ import { AppError } from '../../utils/errors.js';
 import { safeUnlink } from '../../utils/documentStorage.js';
 import type { DoctorsService } from './doctors.service.js';
 import {
+  doctorSlotsQuerySchema,
+  publicDoctorsQuerySchema,
+  updateAvailabilitySchema,
   updateDoctorProfileSchema,
   uploadDocumentBodySchema,
 } from './doctors.validators.js';
@@ -10,12 +13,86 @@ import {
 export class DoctorsController {
   constructor(private readonly doctorsService: DoctorsService) {}
 
-  listPublic = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  listPublic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const doctors = await this.doctorsService.listPublicApprovedDoctors();
+      const parsed = publicDoctorsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid search parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const result = await this.doctorsService.listPublicApprovedDoctors(parsed.data);
       res.status(200).json({
         success: true,
-        data: { doctors },
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const doctorId = String(req.params.id || '');
+      const doctor = await this.doctorsService.getPublicDoctorById(doctorId);
+      res.status(200).json({
+        success: true,
+        data: { doctor },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicSlots = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = doctorSlotsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid date parameter (use YYYY-MM-DD)', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const doctorId = String(req.params.id || '');
+      const result = await this.doctorsService.getPublicDoctorSlots(doctorId, parsed.data.date);
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getMyAvailability = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const windows = await this.doctorsService.getMyAvailability(req.auth.userId);
+      res.status(200).json({
+        success: true,
+        data: { windows },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateMyAvailability = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const parsed = updateAvailabilitySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid availability schedule', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const windows = await this.doctorsService.updateMyAvailability(req.auth.userId, parsed.data);
+      res.status(200).json({
+        success: true,
+        data: { windows },
       });
     } catch (err) {
       next(err);

@@ -238,6 +238,7 @@ test('public doctor listing strictly filters APPROVED and ACTIVE doctors only', 
         capturedWhere = args.where;
         return [];
       },
+      count: async () => 0,
     },
   } as unknown as DbMock;
 

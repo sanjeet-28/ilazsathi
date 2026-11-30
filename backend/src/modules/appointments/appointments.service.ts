@@ -1,0 +1,326 @@
+import { prisma } from '../../config/prisma.js';
+import type { AppointmentStatus, UserRole } from '../../generated/prisma/enums.js';
+import { AppError } from '../../utils/errors.js';
+import { getIstDateAndMinutes, timeStringToMinutes } from '../../utils/istTime.js';
+import type {
+  AppointmentDecisionInput,
+  CreateAppointmentInput,
+} from './appointments.validators.js';
+
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+const APPOINTMENT_SELECT = {
+  id: true,
+  scheduledStart: true,
+  scheduledEnd: true,
+  status: true,
+  patientNote: true,
+  cancellationReason: true,
+  cancelledByRole: true,
+  confirmedAt: true,
+  cancelledAt: true,
+  completedAt: true,
+  createdAt: true,
+  doctor: {
+    select: {
+      id: true,
+      fullName: true,
+      qualification: true,
+      city: true,
+      area: true,
+      pinCode: true,
+      consultationFee: true,
+    },
+  },
+  patient: {
+    select: {
+      id: true,
+      fullName: true,
+      phone: true,
+    },
+  },
+} as const;
+
+export class AppointmentsService {
+  constructor(private readonly db: typeof prisma = prisma) {}
+
+  async createAppointment(
+    patientUserId: string,
+    input: CreateAppointmentInput,
+    now: Date = new Date(),
+  ) {
+    const scheduledStart = new Date(input.scheduledStart);
+    if (Number.isNaN(scheduledStart.getTime()) || scheduledStart.getTime() <= now.getTime()) {
+      throw new AppError(400, 'Appointment start time must be in the future', 'INVALID_SLOT_TIME');
+    }
+
+    const patient = await this.db.patientProfile.findUnique({
+      where: { userId: patientUserId },
+      select: { id: true },
+    });
+    if (!patient) {
+      throw new AppError(404, 'Patient profile not found', 'PATIENT_NOT_FOUND');
+    }
+
+    const ist = getIstDateAndMinutes(scheduledStart);
+
+    return this.db.$transaction(async (tx) => {
+      // Serialize concurrent booking requests for the same doctor in MySQL.
+      await tx.$queryRaw`SELECT id FROM DoctorProfile WHERE id = ${input.doctorId} FOR UPDATE`;
+
+      const doctor = await tx.doctorProfile.findUnique({
+        where: { id: input.doctorId },
+        select: {
+          id: true,
+          verificationStatus: true,
+          user: { select: { accountStatus: true } },
+        },
+      });
+
+      if (!doctor || doctor.verificationStatus !== 'APPROVED' || doctor.user.accountStatus !== 'ACTIVE') {
+        throw new AppError(
+          400,
+          'Appointments can only be booked with active, admin-approved doctors',
+          'DOCTOR_NOT_BOOKABLE',
+        );
+      }
+
+      const windows = await tx.doctorAvailability.findMany({
+        where: {
+          doctorId: doctor.id,
+          dayOfWeek: ist.dayOfWeek,
+          isActive: true,
+        },
+      });
+
+      const matchedWindow = windows.find((win) => {
+        const startMin = timeStringToMinutes(win.startTime);
+        const endMin = timeStringToMinutes(win.endTime);
+        return (
+          ist.minutesSinceMidnight >= startMin &&
+          ist.minutesSinceMidnight + win.slotDurationMin <= endMin &&
+          (ist.minutesSinceMidnight - startMin) % win.slotDurationMin === 0
+        );
+      });
+
+      if (!matchedWindow) {
+        throw new AppError(
+          400,
+          'Selected time slot does not match the doctor’s active availability',
+          'SLOT_OUTSIDE_AVAILABILITY',
+        );
+      }
+
+      const scheduledEnd = new Date(
+        scheduledStart.getTime() + matchedWindow.slotDurationMin * 60_000,
+      );
+
+      const overlapping = await tx.appointment.findFirst({
+        where: {
+          doctorId: doctor.id,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          scheduledStart: { lt: scheduledEnd },
+          scheduledEnd: { gt: scheduledStart },
+        },
+        select: { id: true },
+      });
+
+      if (overlapping) {
+        throw new AppError(
+          409,
+          'This time slot has already been booked. Please choose another slot.',
+          'SLOT_UNAVAILABLE',
+        );
+      }
+
+      return tx.appointment.create({
+        data: {
+          patientId: patient.id,
+          doctorId: doctor.id,
+          scheduledStart,
+          scheduledEnd,
+          status: 'PENDING',
+          patientNote: input.patientNote ?? null,
+        },
+        select: APPOINTMENT_SELECT,
+      });
+    });
+  }
+
+  async listMyAppointments(userId: string, role: UserRole, status?: AppointmentStatus) {
+    if (role === 'PATIENT') {
+      const patient = await this.db.patientProfile.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!patient) {
+        throw new AppError(404, 'Patient profile not found', 'PATIENT_NOT_FOUND');
+      }
+
+      return this.db.appointment.findMany({
+        where: {
+          patientId: patient.id,
+          ...(status ? { status } : {}),
+        },
+        select: APPOINTMENT_SELECT,
+        orderBy: { scheduledStart: 'desc' },
+      });
+    }
+
+    if (role === 'DOCTOR') {
+      const doctor = await this.db.doctorProfile.findUnique({
+        where: { userId },
+        select: { id: true },
+      });
+      if (!doctor) {
+        throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+      }
+
+      return this.db.appointment.findMany({
+        where: {
+          doctorId: doctor.id,
+          ...(status ? { status } : {}),
+        },
+        select: APPOINTMENT_SELECT,
+        orderBy: { scheduledStart: 'desc' },
+      });
+    }
+
+    throw new AppError(403, 'Only patients and doctors have personal appointments', 'FORBIDDEN');
+  }
+
+  async decideAppointment(
+    doctorUserId: string,
+    appointmentId: string,
+    input: AppointmentDecisionInput,
+    now: Date = new Date(),
+  ) {
+    const appointment = await this.db.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        id: true,
+        status: true,
+        doctor: {
+          select: {
+            userId: true,
+            verificationStatus: true,
+            user: { select: { accountStatus: true } },
+          },
+        },
+      },
+    });
+
+    if (!appointment) {
+      throw new AppError(404, 'Appointment not found', 'APPOINTMENT_NOT_FOUND');
+    }
+
+    if (appointment.doctor.userId !== doctorUserId) {
+      throw new AppError(403, 'You can only manage your own appointments', 'FORBIDDEN');
+    }
+
+    if (
+      appointment.doctor.verificationStatus !== 'APPROVED' ||
+      appointment.doctor.user.accountStatus !== 'ACTIVE'
+    ) {
+      throw new AppError(
+        403,
+        'Only active, admin-approved doctors can accept or manage appointments',
+        'DOCTOR_NOT_APPROVED',
+      );
+    }
+
+    if (appointment.status !== 'PENDING') {
+      throw new AppError(
+        400,
+        'Only pending appointment requests can be confirmed or rejected',
+        'INVALID_APPOINTMENT_STATE',
+      );
+    }
+
+    return this.db.appointment.update({
+      where: { id: appointmentId },
+      data: {
+        status: input.decision,
+        ...(input.decision === 'CONFIRMED' ? { confirmedAt: now } : {}),
+        ...(input.decision === 'REJECTED' && input.reason
+          ? { cancellationReason: input.reason }
+          : {}),
+      },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+
+  async cancelAppointment(
+    userId: string,
+    role: UserRole,
+    appointmentId: string,
+    reason?: string,
+    now: Date = new Date(),
+  ) {
+    if (role !== 'PATIENT' && role !== 'DOCTOR') {
+      throw new AppError(403, 'Only the appointment patient or doctor can cancel', 'FORBIDDEN');
+    }
+
+    const appointment = await this.db.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        id: true,
+        status: true,
+        scheduledStart: true,
+        patient: { select: { userId: true } },
+        doctor: { select: { userId: true } },
+      },
+    });
+
+    if (!appointment) {
+      throw new AppError(404, 'Appointment not found', 'APPOINTMENT_NOT_FOUND');
+    }
+
+    const isOwner =
+      (role === 'PATIENT' && appointment.patient.userId === userId) ||
+      (role === 'DOCTOR' && appointment.doctor.userId === userId);
+
+    if (!isOwner) {
+      throw new AppError(403, 'You do not have permission to cancel this appointment', 'FORBIDDEN');
+    }
+
+    if (appointment.status !== 'PENDING' && appointment.status !== 'CONFIRMED') {
+      throw new AppError(
+        400,
+        'Only pending or confirmed appointments can be cancelled',
+        'INVALID_APPOINTMENT_STATE',
+      );
+    }
+
+    if (role === 'PATIENT') {
+      const msUntilStart = appointment.scheduledStart.getTime() - now.getTime();
+      if (msUntilStart < TWELVE_HOURS_MS) {
+        throw new AppError(
+          400,
+          'Patients can only cancel appointments at least 12 hours before the scheduled start time',
+          'CANCELLATION_WINDOW_PASSED',
+        );
+      }
+    }
+
+    const trimmedReason = reason?.trim() || '';
+    if (role === 'DOCTOR' && trimmedReason.length < 3) {
+      throw new AppError(
+        400,
+        'Doctors must provide a cancellation reason (at least 3 characters)',
+        'CANCELLATION_REASON_REQUIRED',
+      );
+    }
+
+    return this.db.appointment.update({
+      where: { id: appointmentId },
+      data: {
+        status: 'CANCELLED',
+        cancelledByRole: role,
+        cancelledAt: now,
+        cancellationReason: trimmedReason || null,
+      },
+      select: APPOINTMENT_SELECT,
+    });
+  }
+}

@@ -7,7 +7,16 @@ import {
   validateAndPersistPrivateDocument,
 } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
-import type { UpdateDoctorProfileInput } from './doctors.validators.js';
+import {
+  getTodayIstDateString,
+  parseIstDateToUtcRange,
+  timeStringToMinutes,
+} from '../../utils/istTime.js';
+import type {
+  PublicDoctorsQuery,
+  UpdateAvailabilityInput,
+  UpdateDoctorProfileInput,
+} from './doctors.validators.js';
 
 function isPrismaUniqueError(err: unknown): boolean {
   return (
@@ -72,9 +81,80 @@ const DOCUMENT_METADATA_SELECT = {
 export class DoctorsService {
   constructor(private readonly db: typeof prisma = prisma) {}
 
-  async listPublicApprovedDoctors() {
-    return this.db.doctorProfile.findMany({
+  async listPublicApprovedDoctors(query: PublicDoctorsQuery = { page: 1, limit: 10 }) {
+    const where: Record<string, unknown> = {
+      verificationStatus: 'APPROVED',
+      user: { accountStatus: 'ACTIVE' },
+    };
+
+    if (query.q) {
+      where.fullName = { contains: query.q };
+    }
+    if (query.city) {
+      where.city = { contains: query.city };
+    }
+    if (query.area) {
+      where.area = { contains: query.area };
+    }
+    if (query.pinCode) {
+      where.pinCode = query.pinCode;
+    }
+    if (query.specialization) {
+      where.specializations = {
+        some: {
+          specialization: {
+            OR: [{ slug: query.specialization }, { id: query.specialization }],
+            isActive: true,
+          },
+        },
+      };
+    }
+
+    const skip = (query.page - 1) * query.limit;
+    const [doctors, total] = await Promise.all([
+      this.db.doctorProfile.findMany({
+        where,
+        select: {
+          id: true,
+          fullName: true,
+          qualification: true,
+          experienceYears: true,
+          bio: true,
+          consultationFee: true,
+          consultationDurationMin: true,
+          city: true,
+          area: true,
+          pinCode: true,
+          specializations: {
+            select: {
+              specialization: {
+                select: { id: true, name: true, slug: true },
+              },
+            },
+          },
+        },
+        orderBy: { fullName: 'asc' },
+        skip,
+        take: query.limit,
+      }),
+      this.db.doctorProfile.count({ where }),
+    ]);
+
+    return {
+      doctors,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getPublicDoctorById(doctorId: string) {
+    const doctor = await this.db.doctorProfile.findFirst({
       where: {
+        id: doctorId,
         verificationStatus: 'APPROVED',
         user: { accountStatus: 'ACTIVE' },
       },
@@ -96,9 +176,187 @@ export class DoctorsService {
             },
           },
         },
+        availabilities: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+            slotDurationMin: true,
+          },
+          orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+        },
       },
-      orderBy: { fullName: 'asc' },
     });
+
+    if (!doctor) {
+      throw new AppError(404, 'Approved doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    return doctor;
+  }
+
+  async getMyAvailability(userId: string) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!doctor) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    return this.db.doctorAvailability.findMany({
+      where: { doctorId: doctor.id },
+      select: {
+        id: true,
+        dayOfWeek: true,
+        startTime: true,
+        endTime: true,
+        slotDurationMin: true,
+        isActive: true,
+      },
+      orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+    });
+  }
+
+  async updateMyAvailability(userId: string, input: UpdateAvailabilityInput) {
+    const doctor = await this.db.doctorProfile.findUnique({
+      where: { userId },
+      select: { id: true, verificationStatus: true },
+    });
+    if (!doctor) {
+      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+    if (doctor.verificationStatus === 'SUSPENDED') {
+      throw new AppError(403, 'Suspended accounts cannot update availability', 'DOCTOR_SUSPENDED');
+    }
+
+    return this.db.$transaction(async (tx) => {
+      await tx.doctorAvailability.deleteMany({ where: { doctorId: doctor.id } });
+      if (input.windows.length > 0) {
+        await tx.doctorAvailability.createMany({
+          data: input.windows.map((w) => ({
+            doctorId: doctor.id,
+            dayOfWeek: w.dayOfWeek,
+            startTime: w.startTime,
+            endTime: w.endTime,
+            slotDurationMin: w.slotDurationMin,
+            isActive: w.isActive,
+          })),
+        });
+      }
+
+      return tx.doctorAvailability.findMany({
+        where: { doctorId: doctor.id },
+        select: {
+          id: true,
+          dayOfWeek: true,
+          startTime: true,
+          endTime: true,
+          slotDurationMin: true,
+          isActive: true,
+        },
+        orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+      });
+    });
+  }
+
+  async getPublicDoctorSlots(doctorId: string, dateStr: string, now: Date = new Date()) {
+    let range;
+    try {
+      range = parseIstDateToUtcRange(dateStr);
+    } catch (err) {
+      throw new AppError(
+        400,
+        err instanceof Error ? err.message : 'Invalid date',
+        'INVALID_DATE',
+      );
+    }
+
+    if (dateStr < getTodayIstDateString(now)) {
+      return { date: dateStr, timezone: 'Asia/Kolkata', slots: [] };
+    }
+
+    const doctor = await this.db.doctorProfile.findFirst({
+      where: {
+        id: doctorId,
+        verificationStatus: 'APPROVED',
+        user: { accountStatus: 'ACTIVE' },
+      },
+      select: { id: true },
+    });
+
+    if (!doctor) {
+      throw new AppError(404, 'Approved doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    const windows = await this.db.doctorAvailability.findMany({
+      where: {
+        doctorId: doctor.id,
+        dayOfWeek: range.dayOfWeek,
+        isActive: true,
+      },
+      orderBy: { startTime: 'asc' },
+    });
+
+    if (windows.length === 0) {
+      return { date: dateStr, timezone: 'Asia/Kolkata', slots: [] };
+    }
+
+    const existingAppointments = await this.db.appointment.findMany({
+      where: {
+        doctorId: doctor.id,
+        status: { in: ['PENDING', 'CONFIRMED'] },
+        scheduledStart: { lt: range.dayEndUtc },
+        scheduledEnd: { gt: range.dayStartUtc },
+      },
+      select: {
+        scheduledStart: true,
+        scheduledEnd: true,
+      },
+    });
+
+    const slots: Array<{
+      scheduledStart: string;
+      scheduledEnd: string;
+      labelIst: string;
+      isAvailable: boolean;
+    }> = [];
+
+    for (const win of windows) {
+      const startMin = timeStringToMinutes(win.startTime);
+      const endMin = timeStringToMinutes(win.endTime);
+
+      for (let cursor = startMin; cursor + win.slotDurationMin <= endMin; cursor += win.slotDurationMin) {
+        const slotStartMs = range.dayStartUtc.getTime() + cursor * 60_000;
+        const slotEndMs = slotStartMs + win.slotDurationMin * 60_000;
+        const slotStart = new Date(slotStartMs);
+        const slotEnd = new Date(slotEndMs);
+
+        const overlaps = existingAppointments.some(
+          (appt) =>
+            appt.scheduledStart.getTime() < slotEndMs &&
+            appt.scheduledEnd.getTime() > slotStartMs,
+        );
+        const isFuture = slotStartMs > now.getTime();
+
+        const hh = String(Math.floor(cursor / 60)).padStart(2, '0');
+        const mm = String(cursor % 60).padStart(2, '0');
+        slots.push({
+          scheduledStart: slotStart.toISOString(),
+          scheduledEnd: slotEnd.toISOString(),
+          labelIst: `${hh}:${mm} IST`,
+          isAvailable: !overlaps && isFuture,
+        });
+      }
+    }
+
+    return {
+      date: dateStr,
+      timezone: 'Asia/Kolkata',
+      slots,
+    };
   }
 
   async getMyProfile(userId: string) {

@@ -6,17 +6,27 @@ import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import {
+  cancelAppointmentRequest,
+  decideAppointmentRequest,
+  listMyAppointmentsRequest,
+  type AppointmentDto,
+} from '../services/appointmentService';
+import {
   downloadMyDocumentRequest,
+  getMyAvailabilityRequest,
   getMyDoctorProfileRequest,
   listMyDocumentsRequest,
   resubmitVerificationRequest,
+  updateMyAvailabilityRequest,
   updateMyDoctorProfileRequest,
   uploadMyDocumentRequest,
+  type AvailabilityWindowDto,
   type DetailedDoctorProfileDto,
   type DoctorDocumentDto,
   type DoctorDocumentType,
 } from '../services/doctorService';
 import type { SpecializationDto } from '../types/auth';
+import { formatIstDateTime, formatIstTimeRange, WEEKDAY_NAMES } from '../utils/dateTime';
 
 const DOCUMENT_TYPE_LABELS: Record<DoctorDocumentType, string> = {
   MEDICAL_REGISTRATION_CERT: 'Medical Registration Certificate',
@@ -64,6 +74,22 @@ export function DoctorDashboardPage() {
   const [resubmitMessage, setResubmitMessage] = useState('');
   const [resubmitError, setResubmitError] = useState('');
 
+  // Availability state
+  const [windows, setWindows] = useState<AvailabilityWindowDto[]>([]);
+  const [newDay, setNewDay] = useState(1);
+  const [newStartTime, setNewStartTime] = useState('09:00');
+  const [newEndTime, setNewEndTime] = useState('13:00');
+  const [newSlotMin, setNewSlotMin] = useState(15);
+  const [savingAvail, setSavingAvail] = useState(false);
+  const [availMessage, setAvailMessage] = useState('');
+  const [availError, setAvailError] = useState('');
+
+  // Appointments state
+  const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
+  const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({});
+  const [apptMessage, setApptMessage] = useState('');
+  const [apptError, setApptError] = useState('');
+
   function hydrateForm(doc: DetailedDoctorProfileDto) {
     setFullName(doc.fullName);
     setQualification(doc.qualification);
@@ -85,13 +111,17 @@ export function DoctorDashboardPage() {
       getMyDoctorProfileRequest(),
       listMyDocumentsRequest(),
       fetchSpecializationsRequest(),
+      getMyAvailabilityRequest(),
+      listMyAppointmentsRequest(),
     ])
-      .then(([docProfile, docFiles, specs]) => {
+      .then(([docProfile, docFiles, specs, availWindows, appts]) => {
         if (!active) return;
         setProfile(docProfile);
         hydrateForm(docProfile);
         setDocuments(docFiles);
         setSpecializations(specs);
+        setWindows(availWindows);
+        setAppointments(appts);
       })
       .catch((err) => {
         if (!active) return;
@@ -209,6 +239,76 @@ export function DoctorDashboardPage() {
       );
     } finally {
       setResubmitting(false);
+    }
+  }
+
+  async function handleAddWindow() {
+    setAvailMessage('');
+    setAvailError('');
+    const nextWindows: AvailabilityWindowDto[] = [
+      ...windows,
+      {
+        dayOfWeek: Number(newDay),
+        startTime: newStartTime,
+        endTime: newEndTime,
+        slotDurationMin: Number(newSlotMin),
+        isActive: true,
+      },
+    ];
+    setSavingAvail(true);
+    try {
+      const saved = await updateMyAvailabilityRequest(nextWindows);
+      setWindows(saved);
+      setAvailMessage('Availability schedule updated.');
+    } catch (err) {
+      setAvailError(err instanceof ApiClientError ? err.message : 'Invalid availability window.');
+    } finally {
+      setSavingAvail(false);
+    }
+  }
+
+  async function handleRemoveWindow(indexToRemove: number) {
+    setAvailMessage('');
+    setAvailError('');
+    const nextWindows = windows.filter((_, idx) => idx !== indexToRemove);
+    setSavingAvail(true);
+    try {
+      const saved = await updateMyAvailabilityRequest(nextWindows);
+      setWindows(saved);
+      setAvailMessage('Availability window removed.');
+    } catch (err) {
+      setAvailError(err instanceof ApiClientError ? err.message : 'Unable to remove window.');
+    } finally {
+      setSavingAvail(false);
+    }
+  }
+
+  async function handleApptDecision(appointmentId: string, decision: 'CONFIRMED' | 'REJECTED') {
+    setApptMessage('');
+    setApptError('');
+    try {
+      const updated = await decideAppointmentRequest(appointmentId, decision);
+      setAppointments((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setApptMessage(`Appointment ${decision.toLowerCase()}.`);
+    } catch (err) {
+      setApptError(err instanceof ApiClientError ? err.message : 'Unable to update appointment.');
+    }
+  }
+
+  async function handleApptCancel(appointmentId: string) {
+    setApptMessage('');
+    setApptError('');
+    const reason = (cancelReasons[appointmentId] ?? '').trim();
+    if (reason.length < 3) {
+      setApptError('Please enter a cancellation reason (at least 3 characters).');
+      return;
+    }
+    try {
+      const updated = await cancelAppointmentRequest(appointmentId, reason);
+      setAppointments((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setApptMessage('Appointment cancelled.');
+    } catch (err) {
+      setApptError(err instanceof ApiClientError ? err.message : 'Unable to cancel appointment.');
     }
   }
 
@@ -539,6 +639,194 @@ export function DoctorDashboardPage() {
                       </ul>
                     )}
                   </div>
+                </section>
+              </div>
+
+              <div className="dashboard-grid">
+                <section className="dashboard-card">
+                  <h2>Weekly Availability (Asia/Kolkata)</h2>
+                  <p className="field-hint">
+                    Add one or more non-overlapping time windows per weekday. Only approved,
+                    active doctors expose slots publicly.
+                  </p>
+                  {availMessage && (
+                    <div className="form-feedback form-feedback--info" role="status">
+                      {availMessage}
+                    </div>
+                  )}
+                  {availError && (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      {availError}
+                    </div>
+                  )}
+
+                  <div className="form-grid-2">
+                    <div className="field-group">
+                      <label htmlFor="avail-day">Day of Week</label>
+                      <select
+                        id="avail-day"
+                        value={newDay}
+                        onChange={(e) => setNewDay(Number(e.target.value))}
+                      >
+                        {WEEKDAY_NAMES.map((name, idx) => (
+                          <option key={name} value={idx}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="avail-slot">Slot Duration (Min)</label>
+                      <input
+                        id="avail-slot"
+                        type="number"
+                        min={5}
+                        max={120}
+                        value={newSlotMin}
+                        onChange={(e) => setNewSlotMin(Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="avail-start">Start Time (IST)</label>
+                      <input
+                        id="avail-start"
+                        type="time"
+                        value={newStartTime}
+                        onChange={(e) => setNewStartTime(e.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="avail-end">End Time (IST)</label>
+                      <input
+                        id="avail-end"
+                        type="time"
+                        value={newEndTime}
+                        onChange={(e) => setNewEndTime(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div className="dashboard-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={savingAvail || profile.verificationStatus === 'SUSPENDED'}
+                      onClick={handleAddWindow}
+                    >
+                      {savingAvail ? 'Saving...' : 'Add Availability Window'}
+                    </button>
+                  </div>
+
+                  <div className="doc-list-wrap">
+                    <h3>Configured Windows ({windows.length})</h3>
+                    {windows.length === 0 ? (
+                      <p className="field-hint">No availability windows configured yet.</p>
+                    ) : (
+                      <ul className="doc-list">
+                        {windows.map((win, idx) => (
+                          <li key={`${win.dayOfWeek}-${win.startTime}-${idx}`} className="doc-item">
+                            <div>
+                              <strong>{WEEKDAY_NAMES[win.dayOfWeek]}</strong>
+                              <div className="doc-sub">
+                                {win.startTime} – {win.endTime} IST ({win.slotDurationMin}m slots)
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={savingAvail}
+                              onClick={() => handleRemoveWindow(idx)}
+                            >
+                              Remove
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+
+                <section className="dashboard-card">
+                  <h2>Patient Appointments ({appointments.length})</h2>
+                  {apptMessage && (
+                    <div className="form-feedback form-feedback--info" role="status">
+                      {apptMessage}
+                    </div>
+                  )}
+                  {apptError && (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      {apptError}
+                    </div>
+                  )}
+
+                  {appointments.length === 0 ? (
+                    <p className="field-hint">No appointment requests yet.</p>
+                  ) : (
+                    <ul className="doc-list">
+                      {appointments.map((appt) => (
+                        <li key={appt.id} className="doc-item appt-item--col">
+                          <div className="appt-title-row">
+                            <strong>{appt.patient.fullName}</strong>
+                            <span className={`status-pill status-pill--${appt.status.toLowerCase()}`}>
+                              {appt.status}
+                            </span>
+                          </div>
+                          <div className="doc-sub">
+                            {formatIstDateTime(appt.scheduledStart)} (
+                            {formatIstTimeRange(appt.scheduledStart, appt.scheduledEnd)})
+                          </div>
+                          <div className="doc-sub">Phone: {appt.patient.phone}</div>
+                          {appt.patientNote && (
+                            <div className="doc-sub">Reason: {appt.patientNote}</div>
+                          )}
+                          {appt.cancellationReason && (
+                            <div className="doc-sub">Cancellation Note: {appt.cancellationReason}</div>
+                          )}
+
+                          {appt.status === 'PENDING' && (
+                            <div className="decision-actions">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => handleApptDecision(appt.id, 'CONFIRMED')}
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => handleApptDecision(appt.id, 'REJECTED')}
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+
+                          {(appt.status === 'PENDING' || appt.status === 'CONFIRMED') && (
+                            <div className="cancel-inline">
+                              <input
+                                type="text"
+                                placeholder="Mandatory cancellation reason"
+                                value={cancelReasons[appt.id] ?? ''}
+                                onChange={(e) =>
+                                  setCancelReasons((prev) => ({
+                                    ...prev,
+                                    [appt.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => handleApptCancel(appt.id)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
               </div>
             </div>

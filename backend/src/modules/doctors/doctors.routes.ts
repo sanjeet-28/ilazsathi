@@ -12,12 +12,11 @@ export function createDoctorsRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Ro
   const authenticate = createAuthenticateMiddleware(jwtConfig);
   const doctorOnly = authorizeRoles('DOCTOR');
 
-  // Public discovery (strictly APPROVED + ACTIVE doctors only)
-  router.get('/', controller.listPublic);
-
-  // Authenticated doctor self-management routes
+  // Authenticated doctor self-management routes (must come before /:id)
   router.get('/me', authenticate, doctorOnly, controller.getMe);
   router.patch('/me', authenticate, doctorOnly, controller.updateMe);
+  router.get('/me/availability', authenticate, doctorOnly, controller.getMyAvailability);
+  router.put('/me/availability', authenticate, doctorOnly, controller.updateMyAvailability);
   router.get('/me/documents', authenticate, doctorOnly, controller.listMyDocuments);
   router.post(
     '/me/documents',
@@ -34,6 +33,11 @@ export function createDoctorsRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Ro
     controller.downloadMyDocument,
   );
   router.post('/me/resubmit', authenticate, doctorOnly, controller.resubmit);
+
+  // Public discovery (strictly APPROVED + ACTIVE doctors only)
+  router.get('/', controller.listPublic);
+  router.get('/:id', controller.getPublicById);
+  router.get('/:id/slots', controller.getPublicSlots);
 
   return router;
 }
