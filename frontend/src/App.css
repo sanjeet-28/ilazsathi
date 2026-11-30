@@ -1385,3 +1385,31 @@ main {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Phase 9 Verification Banner */
+.verification-banner {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 14px 18px;
+  background-color: var(--color-bg);
+}
+
+.verification-banner--verified {
+  border-color: #6ee7b7;
+  background-color: #ecfdf5;
+  color: #065f46;
+  font-size: 0.925rem;
+}
+
+.verification-banner--unverified {
+  border-color: #fcd34d;
+  background-color: #fffbeb;
+}
+
+.verification-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}

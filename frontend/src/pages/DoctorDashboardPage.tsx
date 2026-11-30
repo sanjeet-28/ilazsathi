@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -338,6 +339,8 @@ export function DoctorDashboardPage() {
             </div>
           ) : profile ? (
             <div className="dashboard-stack">
+              <EmailVerificationBanner />
+
               <section className="dashboard-card">
                 <div className="card-top-row">
                   <span

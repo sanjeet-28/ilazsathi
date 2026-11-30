@@ -1,6 +1,12 @@
 # ilajsathi.com — Proposed REST API Design (`/api/v1`)
 
-> **Status:** `GET /api/v1/health` and `/api/v1/auth/*` (Phase 4B) are implemented. Patient, Doctor profile/verification, Public Discovery, and Admin endpoints remain planned for upcoming phases.
+> **Status:** Core MVP endpoints implemented (`/api/v1/health`, `/api/v1/auth/*`, `/api/v1/specializations`, `/api/v1/doctors/*`, `/api/v1/appointments/*`, `/api/v1/admin/*`).
+
+### Email Verification & Password Recovery (`/api/v1/auth`)
+- `POST /api/v1/auth/verify-email/request` & `/resend` — generic response, 24h SHA-256 token in `AuthToken`.
+- `POST /api/v1/auth/verify-email/confirm` — consumes one-time token and sets `User.emailVerifiedAt`.
+- `POST /api/v1/auth/password/forgot` — generic response, 30m SHA-256 token in `AuthToken`.
+- `POST /api/v1/auth/password/reset` — Argon2id hash update, consumes token, and revokes all active `AuthSession` records.
 
 ---
 

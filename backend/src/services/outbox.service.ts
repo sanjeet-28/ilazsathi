@@ -13,6 +13,8 @@ export interface OutboxEnqueueInput {
 
 type PrismaTx = Pick<typeof prisma, 'emailNotificationOutbox'>;
 
+const LEASE_DURATION_MS = 5 * 60 * 1000; // 5-minute lease for abandoned-job recovery
+
 function isPrismaUniqueError(err: unknown): boolean {
   return (
     typeof err === 'object' &&
@@ -65,7 +67,12 @@ export class OutboxProcessor {
     sent: number;
     retried: number;
     failed: number;
+    paused: boolean;
   }> {
+    if (!this.emailSender.isConfigured()) {
+      return { processed: 0, sent: 0, retried: 0, failed: 0, paused: true };
+    }
+
     const items = await this.db.emailNotificationOutbox.findMany({
       where: {
         status: 'PENDING',
@@ -78,6 +85,7 @@ export class OutboxProcessor {
     let sent = 0;
     let retried = 0;
     let failed = 0;
+    let processed = 0;
 
     for (const item of items) {
       if (item.attemptCount >= item.maxAttempts) {
@@ -86,10 +94,34 @@ export class OutboxProcessor {
           data: { status: 'FAILED' },
         });
         failed++;
+        processed++;
         continue;
       }
 
       const nextAttemptCount = item.attemptCount + 1;
+      const leaseUntil = new Date(now.getTime() + LEASE_DURATION_MS);
+
+      // Atomic compare-and-set lease claim prevents two workers from sending the same job.
+      // If a worker crashes mid-flight, another worker recovers the job after leaseUntil.
+      const claimed = await this.db.emailNotificationOutbox.updateMany({
+        where: {
+          id: item.id,
+          status: 'PENDING',
+          attemptCount: item.attemptCount,
+          nextAttemptAt: item.nextAttemptAt,
+        },
+        data: {
+          attemptCount: nextAttemptCount,
+          nextAttemptAt: leaseUntil,
+          lastError: 'IN_FLIGHT_LEASE',
+        },
+      });
+
+      if (claimed.count !== 1) {
+        continue;
+      }
+
+      processed++;
       try {
         await this.emailSender.sendMail({
           to: item.recipientEmail,
@@ -101,7 +133,6 @@ export class OutboxProcessor {
           where: { id: item.id },
           data: {
             status: 'SENT',
-            attemptCount: nextAttemptCount,
             sentAt: now,
             lastError: null,
           },
@@ -115,9 +146,8 @@ export class OutboxProcessor {
           where: { id: item.id },
           data: {
             status: exhausted ? 'FAILED' : 'PENDING',
-            attemptCount: nextAttemptCount,
             nextAttemptAt: exhausted
-              ? item.nextAttemptAt
+              ? now
               : new Date(now.getTime() + calculateBackoffMs(nextAttemptCount)),
             lastError: errorMsg,
           },
@@ -132,10 +162,11 @@ export class OutboxProcessor {
     }
 
     return {
-      processed: items.length,
+      processed,
       sent,
       retried,
       failed,
+      paused: false,
     };
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -80,6 +81,8 @@ export function PatientDashboardPage() {
           </div>
 
           <div className="dashboard-stack">
+            <EmailVerificationBanner />
+
             <section className="dashboard-card">
               <h2>Account &amp; Profile Summary</h2>
               <dl className="profile-dl profile-dl--row">

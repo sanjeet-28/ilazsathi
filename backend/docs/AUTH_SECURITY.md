@@ -1,6 +1,6 @@
 # ilajsathi.com — Authentication & Security Design
 
-> **Status:** Implemented in Phase 4B (`/api/v1/auth/*` and RBAC middlewares). Document upload (`multer`) remains deferred to the doctor verification phase.
+> **Status:** Implemented across Phases 4B–9 (`/api/v1/auth/*`, email verification, password reset, private document uploads, and transactional notification outbox). Antivirus scanning (`ClamAV`) remains a production hardening requirement.
 
 ---
 

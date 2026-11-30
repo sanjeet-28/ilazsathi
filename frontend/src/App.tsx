@@ -5,11 +5,14 @@ import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { DoctorDashboardPage } from './pages/DoctorDashboardPage';
 import { DoctorProfilePage } from './pages/DoctorProfilePage';
 import { DoctorsSearchPage } from './pages/DoctorsSearchPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { RegisterDoctorPage } from './pages/RegisterDoctorPage';
 import { RegisterPatientPage } from './pages/RegisterPatientPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 export function App() {
   return (
@@ -19,6 +22,23 @@ export function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/doctors" element={<DoctorsSearchPage />} />
           <Route path="/doctors/:id" element={<DoctorProfilePage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route
+            path="/forgot-password"
+            element={
+              <PublicOnlyRoute>
+                <ForgotPasswordPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/reset-password"
+            element={
+              <PublicOnlyRoute>
+                <ResetPasswordPage />
+              </PublicOnlyRoute>
+            }
+          />
           <Route
             path="/login"
             element={

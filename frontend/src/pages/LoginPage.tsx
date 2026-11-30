@@ -99,6 +99,9 @@ export function LoginPage() {
 
             <div className="auth-footer-links">
               <p>
+                <Link to="/forgot-password">Forgot your password?</Link>
+              </p>
+              <p>
                 New patient? <Link to="/register/patient">Create a Patient Account</Link>
               </p>
               <p>

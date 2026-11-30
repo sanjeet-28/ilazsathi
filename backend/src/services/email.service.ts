@@ -8,6 +8,7 @@ export interface EmailMessage {
 
 export interface EmailSender {
   isConfigured(): boolean;
+  verifyConnection(): Promise<void>;
   sendMail(message: EmailMessage): Promise<void>;
 }
 
@@ -64,6 +65,13 @@ export class NodemailerEmailService implements EmailSender {
 
   isConfigured(): boolean {
     return this.configured;
+  }
+
+  async verifyConnection(): Promise<void> {
+    if (!this.transporter || !this.configured) {
+      throw new Error('Live SMTP delivery is not configured.');
+    }
+    await this.transporter.verify();
   }
 
   async sendMail(message: EmailMessage): Promise<void> {

@@ -111,3 +111,62 @@ export async function fetchSpecializationsRequest(): Promise<SpecializationDto[]
   });
   return res.data.specializations;
 }
+
+export async function requestEmailVerificationRequest(email: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>(
+    '/auth/verify-email/request',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuth: true,
+      skipRetry: true,
+    },
+  );
+  return res.message;
+}
+
+export async function resendEmailVerificationRequest(email: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>(
+    '/auth/verify-email/resend',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuth: true,
+      skipRetry: true,
+    },
+  );
+  return res.message;
+}
+
+export async function confirmEmailVerificationRequest(token: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>(
+    '/auth/verify-email/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+      skipAuth: true,
+      skipRetry: true,
+    },
+  );
+  return res.message;
+}
+
+export async function forgotPasswordRequest(email: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>('/auth/password/forgot', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+    skipAuth: true,
+    skipRetry: true,
+  });
+  return res.message;
+}
+
+export async function resetPasswordRequest(token: string, newPassword: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>('/auth/password/reset', {
+    method: 'POST',
+    body: JSON.stringify({ token, newPassword }),
+    skipAuth: true,
+    skipRetry: true,
+  });
+  return res.message;
+}

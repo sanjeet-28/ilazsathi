@@ -119,12 +119,18 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Verified 14 total tables in `ilazsathi_db`, `AuthToken` + `EmailNotificationOutbox` FKs and indexes, and 0 new application records (`authTokens: 0`, `emailOutbox: 0`).
 - Verified `npx prisma validate`, `npm test` (28/28), backend & frontend `typecheck` & `build`, `npm run db:check`, and `GET /api/v1/health` (HTTP 200) all pass.
 
+### Phase 9 — Complete Email Functionality
+- Implemented atomic outbox lease claiming, abandoned-job recovery (5-minute lease), exponential backoff, 5-attempt max limit, safe unconfigured-SMTP pausing, and graceful `SIGINT`/`SIGTERM` shutdown in `backend/src/services/outbox.service.ts` and `backend/src/workers/email-worker.ts` (`npm run worker:email`).
+- Added `verifyConnection()` and `backend/src/scripts/check-email-connection.ts` (`npm run email:check`); verified safe reporting when SMTP credentials are absent.
+- Implemented frontend `/verify-email`, `/forgot-password`, `/reset-password` pages, `EmailVerificationBanner` in Patient and Doctor dashboards, and updated `AUTH_SECURITY.md` & `API_DESIGN.md`.
+- Verified `npm test` (29/29), backend & frontend `typecheck` & `build`, `npm run db:check`, and `npm run email:check`.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0–8C complete: All 14 MySQL tables live in `ilazsathi_db`, full backend & frontend MVP workflows implemented and verified.
+- Phase 0–9 complete: Full-stack `ilajsathi.com` MVP (Homepage, Auth + RBAC + Email Verification + Password Recovery, Doctor Onboarding + Private Document Uploads + Admin Verification, Public Doctor Discovery + `Asia/Kolkata` Slots + Transactional Appointment Booking + Durable Email Outbox Worker).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

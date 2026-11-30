@@ -24,6 +24,7 @@ test('email enumeration protection returns generic outcome for unknown emails', 
   const sentEmails: unknown[] = [];
   const mockSender: EmailSender = {
     isConfigured: () => true,
+    verifyConnection: async () => {},
     sendMail: async (msg) => {
       sentEmails.push(msg);
     },
@@ -50,6 +51,7 @@ test('email verification confirms valid token, rejects expired/reused tokens, an
   let storedTokenHash = '';
   const mockSender: EmailSender = {
     isConfigured: () => true,
+    verifyConnection: async () => {},
     sendMail: async (msg) => {
       sentBodies.push(msg.text);
     },
@@ -240,7 +242,7 @@ test('outbox prevents duplicate notifications and handles SMTP retries and failu
   );
 
   // Outbox retries with exponential backoff then marks FAILED at maxAttempts
-  const updates: Array<{ status: string; attemptCount: number }> = [];
+  const updates: Array<{ status?: string; attemptCount?: number }> = [];
   const outboxDb = {
     emailNotificationOutbox: {
       findMany: async () => [
@@ -263,7 +265,8 @@ test('outbox prevents duplicate notifications and handles SMTP retries and failu
           nextAttemptAt: new Date(),
         },
       ],
-      update: async (args: { data: { status: string; attemptCount: number } }) => {
+      updateMany: async () => ({ count: 1 }),
+      update: async (args: { data: { status?: string; attemptCount?: number } }) => {
         updates.push(args.data);
         return {};
       },
@@ -272,6 +275,7 @@ test('outbox prevents duplicate notifications and handles SMTP retries and failu
 
   const failingSender: EmailSender = {
     isConfigured: () => true,
+    verifyConnection: async () => {},
     sendMail: async () => {
       throw new Error('SMTP connection timeout');
     },
@@ -281,10 +285,66 @@ test('outbox prevents duplicate notifications and handles SMTP retries and failu
   assert.equal(summary.processed, 2);
   assert.equal(summary.retried, 1);
   assert.equal(summary.failed, 1);
+  assert.equal(summary.paused, false);
   assert.equal(updates[0].status, 'PENDING');
-  assert.equal(updates[0].attemptCount, 1);
   assert.equal(updates[1].status, 'FAILED');
-  assert.equal(updates[1].attemptCount, 5);
+});
+
+test('outbox pauses when SMTP is unconfigured, skips already-claimed jobs, and recovers abandoned jobs', async () => {
+  const unconfigured = new NodemailerEmailService({ port: 587, secure: false });
+  const paused = await new OutboxProcessor(unconfigured, {} as DbMock).processPending(10);
+  assert.equal(paused.paused, true);
+  assert.equal(paused.processed, 0);
+
+  let sentCount = 0;
+  const okSender: EmailSender = {
+    isConfigured: () => true,
+    verifyConnection: async () => {},
+    sendMail: async () => {
+      sentCount++;
+    },
+  };
+
+  let claimCall = 0;
+  const statuses: string[] = [];
+  const recoveryDb = {
+    emailNotificationOutbox: {
+      findMany: async () => [
+        {
+          id: 'claimed-by-other',
+          recipientEmail: 'a@example.com',
+          subject: 'S1',
+          bodyText: 'B1',
+          attemptCount: 0,
+          maxAttempts: 5,
+          nextAttemptAt: new Date(Date.now() - 10_000),
+        },
+        {
+          id: 'abandoned-lease-expired',
+          recipientEmail: 'b@example.com',
+          subject: 'S2',
+          bodyText: 'B2',
+          attemptCount: 1,
+          maxAttempts: 5,
+          nextAttemptAt: new Date(Date.now() - 1000),
+        },
+      ],
+      updateMany: async () => {
+        claimCall++;
+        return { count: claimCall === 1 ? 0 : 1 };
+      },
+      update: async (args: { data: { status: string } }) => {
+        statuses.push(args.data.status);
+        return {};
+      },
+    },
+  } as unknown as DbMock;
+
+  const res = await new OutboxProcessor(okSender, recoveryDb).processPending(10);
+  assert.equal(res.processed, 1);
+  assert.equal(res.sent, 1);
+  assert.equal(sentCount, 1);
+  assert.deepEqual(statuses, ['SENT']);
 });
 
 test('unverified patients cannot book and unverified doctors cannot resubmit for verification', async () => {
