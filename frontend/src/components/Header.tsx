@@ -1,21 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate } from 'react-router';
 import logo from '../assets/ilazsathi_logo.png';
 import { useAuth } from '../context/AuthContext';
 import { getDashboardPathForRole } from '../types/auth';
-
-const NAV_LINKS = [
-  { href: '/#top', label: 'Home' },
-  { href: '/doctors', label: 'Find Doctors' },
-  { href: '/#specialities', label: 'Specialities' },
-  { href: '/#help-advice', label: 'Help & Advice' },
-  { href: '/#about', label: 'About Us' },
-] as const;
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const appointmentsPath = user ? getDashboardPathForRole(user.role) : '/login';
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -40,7 +34,6 @@ export function Header() {
           <img src={logo} alt="ilajsathi.com logo" className="brand-logo" />
           <div className="brand-text">
             <span className="brand-name">ilajsathi.com</span>
-            <span className="brand-tagline">Affordable Healthcare for All.</span>
           </div>
         </Link>
 
@@ -77,32 +70,69 @@ export function Header() {
           aria-label="Primary navigation"
         >
           <ul className="nav-list">
-            {NAV_LINKS.map((link) => (
-              <li key={link.href}>
-                <a
-                  href={link.href}
-                  className="nav-link"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  {link.label}
-                </a>
-              </li>
-            ))}
+            <li>
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                Home
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/doctors"
+                className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                Find Doctors
+              </NavLink>
+            </li>
+            <li>
+              <Link
+                to={appointmentsPath}
+                className="nav-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                Appointments
+              </Link>
+            </li>
+            <li>
+              <a
+                href="/#about"
+                className="nav-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                About Us
+              </a>
+            </li>
+            <li>
+              <a
+                href="/#trust"
+                className="nav-link"
+                onClick={() => setMenuOpen(false)}
+              >
+                Contact
+              </a>
+            </li>
           </ul>
+
+          <div className="header-divider" aria-hidden="true" />
 
           <div className="header-actions">
             {user ? (
               <>
                 <Link
                   to={getDashboardPathForRole(user.role)}
-                  className="btn btn-outline"
+                  className="btn btn-header-pill"
                   onClick={() => setMenuOpen(false)}
                 >
                   Dashboard
                 </Link>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-header-ghost"
                   onClick={handleLogout}
                 >
                   Log Out
@@ -112,21 +142,14 @@ export function Header() {
               <>
                 <Link
                   to="/login"
-                  className="btn btn-outline"
+                  className="btn btn-header-ghost"
                   onClick={() => setMenuOpen(false)}
                 >
-                  Login
-                </Link>
-                <Link
-                  to="/register/patient"
-                  className="btn btn-ghost"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  Register
+                  Login / Register
                 </Link>
                 <Link
                   to="/register/doctor"
-                  className="btn btn-primary"
+                  className="btn btn-header-pill"
                   onClick={() => setMenuOpen(false)}
                 >
                   Join as Doctor

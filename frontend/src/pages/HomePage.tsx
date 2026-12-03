@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router';
 import { Header } from '../components/Header';
-import { DoctorSearch } from '../components/DoctorSearch';
 import { Footer } from '../components/Footer';
 import { HeroSection } from '../sections/HeroSection';
 import { SpecialitiesSection } from '../sections/SpecialitiesSection';
@@ -24,7 +23,6 @@ export function HomePage() {
 
       <main>
         <HeroSection onDoctorJoin={handleNavigateToDoctorRegister} />
-        <DoctorSearch />
         <SpecialitiesSection />
         <FindDoctorSection onDoctorJoin={handleNavigateToDoctorRegister} />
         <HowItWorksSection />
