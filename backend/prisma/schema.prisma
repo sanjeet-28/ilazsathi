@@ -94,15 +94,18 @@ model User {
 }
 
 model PatientProfile {
-  id        String   @id @default(uuid()) @db.VarChar(36)
-  userId    String   @unique @db.VarChar(36)
-  fullName  String   @db.VarChar(150)
-  phone     String   @db.VarChar(20)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                     String   @id @default(uuid()) @db.VarChar(36)
+  userId                 String   @unique @db.VarChar(36)
+  fullName               String   @db.VarChar(150)
+  phone                  String   @db.VarChar(20)
+  profilePhotoStorageKey String?  @unique @db.VarChar(255)
+  profilePhotoMimeType   String?  @db.VarChar(100)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   appointments Appointment[]
+  reviews      DoctorReview[]
 }
 
 model DoctorProfile {
@@ -120,6 +123,8 @@ model DoctorProfile {
   area                    String             @db.VarChar(150)
   pinCode                 String             @db.VarChar(10)
   verificationStatus      VerificationStatus @default(PENDING)
+  profilePhotoStorageKey  String?            @unique @db.VarChar(255)
+  profilePhotoMimeType    String?            @db.VarChar(100)
   lastSubmittedAt         DateTime           @default(now())
   verifiedAt              DateTime?
   createdAt               DateTime           @default(now())
@@ -131,6 +136,7 @@ model DoctorProfile {
   verificationReviews DoctorVerificationReview[]
   availabilities      DoctorAvailability[]
   appointments        Appointment[]
+  reviews             DoctorReview[]
 
   @@unique([registrationNumber, registrationCouncil])
   @@index([verificationStatus, city])
@@ -231,6 +237,7 @@ model Appointment {
   patient            PatientProfile            @relation(fields: [patientId], references: [id], onDelete: Restrict)
   doctor             DoctorProfile             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   emailNotifications EmailNotificationOutbox[]
+  review             DoctorReview?
 
   @@index([doctorId, scheduledStart, status])
   @@index([patientId, scheduledStart, status])
@@ -305,4 +312,22 @@ model EmailNotificationOutbox {
 
   @@index([status, nextAttemptAt])
   @@index([appointmentId])
+}
+
+model DoctorReview {
+  id            String   @id @default(uuid()) @db.VarChar(36)
+  appointmentId String   @unique @db.VarChar(36)
+  patientId     String   @db.VarChar(36)
+  doctorId      String   @db.VarChar(36)
+  rating        Int      @db.UnsignedTinyInt
+  feedback      String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  appointment Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor      DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, createdAt])
+  @@index([patientId, createdAt])
 }

@@ -2238,3 +2238,214 @@ main {
     align-items: flex-start;
   }
 }
+
+/* Password Visibility Toggle */
+.password-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-field-input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.password-toggle-btn:hover {
+  color: var(--color-primary);
+  background-color: var(--color-tint);
+}
+
+/* Verified Badge */
+.verified-badge-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.verified-badge-svg {
+  display: block;
+}
+
+/* Profile Photo Picker & Avatars */
+.photo-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.photo-preview-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background-color: var(--color-tint);
+  border: 1px solid var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.photo-preview-img,
+.doctor-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.doctor-avatar {
+  overflow: hidden;
+}
+
+.photo-preview-placeholder {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.photo-picker-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.photo-picker-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.account-photo-box {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.profile-header-with-photo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.profile-avatar-lg {
+  width: 78px;
+  height: 78px;
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 2px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.profile-header-meta h1 {
+  margin: 0;
+}
+
+/* Ratings & Reviews */
+.doctor-rating-row {
+  margin: 4px 0 6px;
+}
+
+.rating-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.88rem;
+  color: var(--color-navy);
+}
+
+.rating-summary--empty {
+  color: var(--color-text-muted);
+}
+
+.rating-star-icon {
+  color: #f59e0b;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.rating-count {
+  color: var(--color-text-muted);
+}
+
+.review-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.review-submitted-note {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.review-form-inline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.review-form-inline textarea {
+  width: 100%;
+  max-width: 460px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-family: inherit;
+}
+
+.star-rating-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.star-rating-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.star-rating-btn--active {
+  color: #f59e0b;
+}
+
+.feedback-quote {
+  margin: 6px 0 0;
+  font-size: 0.92rem;
+  color: var(--color-text);
+}

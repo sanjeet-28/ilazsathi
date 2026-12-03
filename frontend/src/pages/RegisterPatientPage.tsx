@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { PasswordField } from '../components/PasswordField';
+import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { getDashboardPathForRole } from '../types/auth';
@@ -15,6 +17,7 @@ export function RegisterPatientPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,12 +66,18 @@ export function RegisterPatientPage() {
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         password,
+        profilePhoto,
       });
       navigate(getDashboardPathForRole(user.role), { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-        if (err.fieldErrors) setFieldErrors(err.fieldErrors);
+        if (err.fieldErrors) {
+          setFieldErrors(err.fieldErrors);
+          const firstFieldMsg = Object.values(err.fieldErrors).flat().find(Boolean);
+          setErrorMessage(firstFieldMsg ? `${err.message}: ${firstFieldMsg}` : err.message);
+        } else {
+          setErrorMessage(err.message);
+        }
       } else {
         setErrorMessage('Registration failed. Please try again.');
       }
@@ -147,9 +156,8 @@ export function RegisterPatientPage() {
 
               <div className="field-group">
                 <label htmlFor="patient-password">Password</label>
-                <input
+                <PasswordField
                   id="patient-password"
-                  type="password"
                   autoComplete="new-password"
                   placeholder="Min 8 chars, upper, lower & number"
                   value={password}
@@ -163,9 +171,8 @@ export function RegisterPatientPage() {
 
               <div className="field-group">
                 <label htmlFor="patient-confirmPassword">Confirm Password</label>
-                <input
+                <PasswordField
                   id="patient-confirmPassword"
-                  type="password"
                   autoComplete="new-password"
                   placeholder="Re-enter your password"
                   value={confirmPassword}
@@ -173,6 +180,12 @@ export function RegisterPatientPage() {
                   required
                 />
               </div>
+
+              <ProfilePhotoPicker
+                id="patient-profile-photo"
+                selectedFile={profilePhoto}
+                onChange={setProfilePhoto}
+              />
 
               <button
                 type="submit"

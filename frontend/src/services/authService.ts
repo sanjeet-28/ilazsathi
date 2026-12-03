@@ -1,5 +1,6 @@
 import {
   apiFetch,
+  apiFetchBlobUrl,
   refreshAccessTokenSingleFlight,
   setAccessToken,
 } from './apiClient';
@@ -38,9 +39,23 @@ interface SpecializationsResponse {
 export async function registerPatientRequest(
   payload: RegisterPatientPayload,
 ): Promise<AuthUser> {
+  let body: BodyInit;
+  if (payload.profilePhoto) {
+    const formData = new FormData();
+    formData.append('email', payload.email);
+    formData.append('password', payload.password);
+    formData.append('fullName', payload.fullName);
+    formData.append('phone', payload.phone);
+    formData.append('profilePhoto', payload.profilePhoto);
+    body = formData;
+  } else {
+    const { profilePhoto: _unused, ...jsonPayload } = payload;
+    body = JSON.stringify(jsonPayload);
+  }
+
   const res = await apiFetch<AuthTokenResponse>('/auth/register/patient', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body,
     skipAuth: true,
     skipRetry: true,
   });
@@ -51,14 +66,59 @@ export async function registerPatientRequest(
 export async function registerDoctorRequest(
   payload: RegisterDoctorPayload,
 ): Promise<AuthUser> {
+  let body: BodyInit;
+  if (payload.profilePhoto) {
+    const formData = new FormData();
+    formData.append('email', payload.email);
+    formData.append('password', payload.password);
+    formData.append('fullName', payload.fullName);
+    formData.append('qualification', payload.qualification);
+    formData.append('registrationNumber', payload.registrationNumber);
+    formData.append('registrationCouncil', payload.registrationCouncil);
+    formData.append('experienceYears', String(payload.experienceYears));
+    if (payload.bio) formData.append('bio', payload.bio);
+    if (payload.consultationFee !== undefined) {
+      formData.append('consultationFee', String(payload.consultationFee));
+    }
+    formData.append('consultationDurationMin', String(payload.consultationDurationMin));
+    formData.append('city', payload.city);
+    formData.append('area', payload.area);
+    formData.append('pinCode', payload.pinCode);
+    formData.append('specializationIds', JSON.stringify(payload.specializationIds));
+    formData.append('profilePhoto', payload.profilePhoto);
+    body = formData;
+  } else {
+    const { profilePhoto: _unused, ...jsonPayload } = payload;
+    body = JSON.stringify(jsonPayload);
+  }
+
   const res = await apiFetch<AuthTokenResponse>('/auth/register/doctor', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body,
     skipAuth: true,
     skipRetry: true,
   });
   setAccessToken(res.data.accessToken);
   return fetchCurrentUserRequest();
+}
+
+export async function fetchMyProfilePhotoUrlRequest(): Promise<string | null> {
+  return apiFetchBlobUrl('/auth/me/photo');
+}
+
+export async function updateMyProfilePhotoRequest(
+  file: File,
+): Promise<{ hasProfilePhoto: boolean }> {
+  const formData = new FormData();
+  formData.append('profilePhoto', file);
+  const res = await apiFetch<{ success: boolean; data: { hasProfilePhoto: boolean } }>(
+    '/auth/me/photo',
+    {
+      method: 'PATCH',
+      body: formData,
+    },
+  );
+  return res.data;
 }
 
 export async function loginRequest(payload: LoginPayload): Promise<AuthUser> {

@@ -1,8 +1,11 @@
 import { prisma } from '../../config/prisma.js';
 import type { UserRole, VerificationStatus } from '../../generated/prisma/enums.js';
 import type { EmailSender } from '../../services/email.service.js';
+import { safeUnlink } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
+import { isPrismaMissingSchemaError, isPrismaUniqueError } from '../../utils/prismaErrors.js';
+import { resolveSafeProfilePhotoPath } from '../../utils/profilePhotoStorage.js';
 import {
   generateRefreshToken,
   hashRefreshToken,
@@ -19,6 +22,11 @@ import type {
 export interface SessionMeta {
   userAgent?: string;
   ipAddress?: string;
+}
+
+export interface ProfilePhotoMeta {
+  storageKey: string;
+  mimeType: string;
 }
 
 export interface AuthServiceConfig {
@@ -45,15 +53,6 @@ export interface AuthResult {
 const DUMMY_ARGON2_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
-function isPrismaUniqueError(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'code' in err &&
-    (err as { code?: unknown }).code === 'P2002'
-  );
-}
-
 function getRefreshExpiryDate(ttlDays: number): Date {
   return new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 }
@@ -65,7 +64,11 @@ export class AuthService {
     private readonly emailSender?: EmailSender,
   ) {}
 
-  async registerPatient(input: RegisterPatientInput, meta: SessionMeta): Promise<AuthResult> {
+  async registerPatient(
+    input: RegisterPatientInput,
+    meta: SessionMeta,
+    photo?: ProfilePhotoMeta,
+  ): Promise<AuthResult> {
     const existing = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
@@ -97,6 +100,12 @@ export class AuthService {
               create: {
                 fullName: input.fullName,
                 phone: input.phone,
+                ...(photo
+                  ? {
+                      profilePhotoStorageKey: photo.storageKey,
+                      profilePhotoMimeType: photo.mimeType,
+                    }
+                  : {}),
               },
             },
           },
@@ -131,6 +140,13 @@ export class AuthService {
           'REGISTRATION_CONFLICT',
         );
       }
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Profile photo storage requires the pending database migration. Please register without a photo for now.',
+          'SCHEMA_MIGRATION_PENDING',
+        );
+      }
       throw err;
     }
 
@@ -144,7 +160,11 @@ export class AuthService {
     return { user, accessToken, refreshToken: rawRefreshToken };
   }
 
-  async registerDoctor(input: RegisterDoctorInput, meta: SessionMeta): Promise<AuthResult> {
+  async registerDoctor(
+    input: RegisterDoctorInput,
+    meta: SessionMeta,
+    photo?: ProfilePhotoMeta,
+  ): Promise<AuthResult> {
     const existingEmail = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
@@ -213,6 +233,12 @@ export class AuthService {
                 area: input.area,
                 pinCode: input.pinCode,
                 verificationStatus: 'PENDING',
+                ...(photo
+                  ? {
+                      profilePhotoStorageKey: photo.storageKey,
+                      profilePhotoMimeType: photo.mimeType,
+                    }
+                  : {}),
                 specializations: {
                   create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
                 },
@@ -261,6 +287,13 @@ export class AuthService {
           409,
           'Unable to complete registration with the provided details.',
           'REGISTRATION_CONFLICT',
+        );
+      }
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Profile photo storage requires the pending database migration. Please register without a photo for now.',
+          'SCHEMA_MIGRATION_PENDING',
         );
       }
       throw err;
@@ -465,44 +498,172 @@ export class AuthService {
   }
 
   async getCurrentUser(userId: string) {
+    try {
+      const user = await this.db.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+          emailVerifiedAt: true,
+          createdAt: true,
+          patientProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              phone: true,
+              profilePhotoStorageKey: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+          doctorProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              qualification: true,
+              registrationNumber: true,
+              registrationCouncil: true,
+              experienceYears: true,
+              bio: true,
+              consultationFee: true,
+              consultationDurationMin: true,
+              city: true,
+              area: true,
+              pinCode: true,
+              verificationStatus: true,
+              profilePhotoStorageKey: true,
+              lastSubmittedAt: true,
+              verifiedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+      }
+
+      return {
+        ...user,
+        patientProfile: user.patientProfile
+          ? {
+              id: user.patientProfile.id,
+              fullName: user.patientProfile.fullName,
+              phone: user.patientProfile.phone,
+              hasProfilePhoto: Boolean(user.patientProfile.profilePhotoStorageKey),
+              createdAt: user.patientProfile.createdAt,
+              updatedAt: user.patientProfile.updatedAt,
+            }
+          : null,
+        doctorProfile: user.doctorProfile
+          ? {
+              id: user.doctorProfile.id,
+              fullName: user.doctorProfile.fullName,
+              qualification: user.doctorProfile.qualification,
+              registrationNumber: user.doctorProfile.registrationNumber,
+              registrationCouncil: user.doctorProfile.registrationCouncil,
+              experienceYears: user.doctorProfile.experienceYears,
+              bio: user.doctorProfile.bio,
+              consultationFee: user.doctorProfile.consultationFee,
+              consultationDurationMin: user.doctorProfile.consultationDurationMin,
+              city: user.doctorProfile.city,
+              area: user.doctorProfile.area,
+              pinCode: user.doctorProfile.pinCode,
+              verificationStatus: user.doctorProfile.verificationStatus,
+              isVerified:
+                user.doctorProfile.verificationStatus === 'APPROVED' &&
+                user.accountStatus === 'ACTIVE',
+              hasProfilePhoto: Boolean(user.doctorProfile.profilePhotoStorageKey),
+              lastSubmittedAt: user.doctorProfile.lastSubmittedAt,
+              verifiedAt: user.doctorProfile.verifiedAt,
+              createdAt: user.doctorProfile.createdAt,
+              updatedAt: user.doctorProfile.updatedAt,
+            }
+          : null,
+      };
+    } catch (err) {
+      if (!isPrismaMissingSchemaError(err)) {
+        throw err;
+      }
+
+      const fallbackUser = await this.db.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+          emailVerifiedAt: true,
+          createdAt: true,
+          patientProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              phone: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+          doctorProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              qualification: true,
+              registrationNumber: true,
+              registrationCouncil: true,
+              experienceYears: true,
+              bio: true,
+              consultationFee: true,
+              consultationDurationMin: true,
+              city: true,
+              area: true,
+              pinCode: true,
+              verificationStatus: true,
+              lastSubmittedAt: true,
+              verifiedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+        },
+      });
+
+      if (!fallbackUser) {
+        throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+      }
+
+      return {
+        ...fallbackUser,
+        patientProfile: fallbackUser.patientProfile
+          ? { ...fallbackUser.patientProfile, hasProfilePhoto: false }
+          : null,
+        doctorProfile: fallbackUser.doctorProfile
+          ? {
+              ...fallbackUser.doctorProfile,
+              isVerified:
+                fallbackUser.doctorProfile.verificationStatus === 'APPROVED' &&
+                fallbackUser.accountStatus === 'ACTIVE',
+              hasProfilePhoto: false,
+            }
+          : null,
+      };
+    }
+  }
+
+  async getMyProfilePhoto(userId: string): Promise<{ storageKey: string; mimeType: string }> {
     const user = await this.db.user.findUnique({
       where: { id: userId },
       select: {
-        id: true,
-        email: true,
         role: true,
-        accountStatus: true,
-        emailVerifiedAt: true,
-        createdAt: true,
         patientProfile: {
-          select: {
-            id: true,
-            fullName: true,
-            phone: true,
-            createdAt: true,
-            updatedAt: true,
-          },
+          select: { profilePhotoStorageKey: true, profilePhotoMimeType: true },
         },
         doctorProfile: {
-          select: {
-            id: true,
-            fullName: true,
-            qualification: true,
-            registrationNumber: true,
-            registrationCouncil: true,
-            experienceYears: true,
-            bio: true,
-            consultationFee: true,
-            consultationDurationMin: true,
-            city: true,
-            area: true,
-            pinCode: true,
-            verificationStatus: true,
-            lastSubmittedAt: true,
-            verifiedAt: true,
-            createdAt: true,
-            updatedAt: true,
-          },
+          select: { profilePhotoStorageKey: true, profilePhotoMimeType: true },
         },
       },
     });
@@ -511,7 +672,72 @@ export class AuthService {
       throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
     }
 
-    return user;
+    const profile = user.role === 'PATIENT' ? user.patientProfile : user.doctorProfile;
+    if (!profile?.profilePhotoStorageKey || !profile.profilePhotoMimeType) {
+      throw new AppError(404, 'Profile photo not found', 'PHOTO_NOT_FOUND');
+    }
+
+    return {
+      storageKey: profile.profilePhotoStorageKey,
+      mimeType: profile.profilePhotoMimeType,
+    };
+  }
+
+  async updateMyProfilePhoto(
+    userId: string,
+    photo: ProfilePhotoMeta,
+    photoRootDir?: string,
+  ): Promise<{ hasProfilePhoto: true }> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        role: true,
+        patientProfile: {
+          select: { id: true, profilePhotoStorageKey: true },
+        },
+        doctorProfile: {
+          select: { id: true, profilePhotoStorageKey: true },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    let previousStorageKey: string | null = null;
+
+    if (user.role === 'PATIENT' && user.patientProfile) {
+      previousStorageKey = user.patientProfile.profilePhotoStorageKey;
+      await this.db.patientProfile.update({
+        where: { id: user.patientProfile.id },
+        data: {
+          profilePhotoStorageKey: photo.storageKey,
+          profilePhotoMimeType: photo.mimeType,
+        },
+      });
+    } else if (user.role === 'DOCTOR' && user.doctorProfile) {
+      previousStorageKey = user.doctorProfile.profilePhotoStorageKey;
+      await this.db.doctorProfile.update({
+        where: { id: user.doctorProfile.id },
+        data: {
+          profilePhotoStorageKey: photo.storageKey,
+          profilePhotoMimeType: photo.mimeType,
+        },
+      });
+    } else {
+      throw new AppError(403, 'Only patients and doctors can update profile photos', 'FORBIDDEN');
+    }
+
+    if (previousStorageKey && previousStorageKey !== photo.storageKey) {
+      try {
+        await safeUnlink(resolveSafeProfilePhotoPath(previousStorageKey, photoRootDir));
+      } catch {
+        // Ignore cleanup errors for legacy keys
+      }
+    }
+
+    return { hasProfilePhoto: true };
   }
 
   async requestEmailVerification(email: string, now: Date = new Date()): Promise<{ delivered: boolean }> {

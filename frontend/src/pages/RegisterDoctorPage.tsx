@@ -2,10 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { PasswordField } from '../components/PasswordField';
+import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import { getDashboardPathForRole, type SpecializationDto } from '../types/auth';
+import { sanitizeDigits } from '../utils/numericInput';
 
 export function RegisterDoctorPage() {
   const { registerDoctor } = useAuth();
@@ -30,6 +33,7 @@ export function RegisterDoctorPage() {
   const [pinCode, setPinCode] = useState('');
   const [bio, setBio] = useState('');
   const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
 
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
@@ -108,6 +112,32 @@ export function RegisterDoctorPage() {
       return;
     }
 
+    if (qualification.trim().length < 2) {
+      setErrorMessage('Qualification must be at least 2 characters.');
+      return;
+    }
+
+    if (registrationNumber.trim().length < 2) {
+      setErrorMessage('Medical registration number must be at least 2 characters.');
+      return;
+    }
+
+    if (registrationCouncil.trim().length < 2) {
+      setErrorMessage('Medical registration council must be at least 2 characters.');
+      return;
+    }
+
+    if (city.trim().length < 2 || area.trim().length < 2) {
+      setErrorMessage('City and area/locality must each be at least 2 characters.');
+      return;
+    }
+
+    const durationNum = Number(consultationDurationMin);
+    if (!Number.isInteger(durationNum) || durationNum < 5 || durationNum > 120) {
+      setErrorMessage('Consultation duration must be between 5 and 120 minutes.');
+      return;
+    }
+
     if (selectedSpecIds.length === 0) {
       setErrorMessage('Please select at least one specialization (maximum 5).');
       return;
@@ -133,12 +163,18 @@ export function RegisterDoctorPage() {
         area: area.trim(),
         pinCode: pinCode.trim(),
         specializationIds: selectedSpecIds,
+        profilePhoto,
       });
       navigate(getDashboardPathForRole(user.role), { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-        if (err.fieldErrors) setFieldErrors(err.fieldErrors);
+        if (err.fieldErrors) {
+          setFieldErrors(err.fieldErrors);
+          const firstFieldMsg = Object.values(err.fieldErrors).flat().find(Boolean);
+          setErrorMessage(firstFieldMsg ? `${err.message}: ${firstFieldMsg}` : err.message);
+        } else {
+          setErrorMessage(err.message);
+        }
       } else {
         setErrorMessage('Doctor registration failed. Please try again.');
       }
@@ -204,9 +240,8 @@ export function RegisterDoctorPage() {
 
                 <div className="field-group">
                   <label htmlFor="doc-password">Password</label>
-                  <input
+                  <PasswordField
                     id="doc-password"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Min 8 chars, upper, lower & number"
                     value={password}
@@ -220,9 +255,8 @@ export function RegisterDoctorPage() {
 
                 <div className="field-group">
                   <label htmlFor="doc-confirmPassword">Confirm Password</label>
-                  <input
+                  <PasswordField
                     id="doc-confirmPassword"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Re-enter password"
                     value={confirmPassword}
@@ -250,11 +284,12 @@ export function RegisterDoctorPage() {
                   <label htmlFor="doc-experience">Experience (Years)</label>
                   <input
                     id="doc-experience"
-                    type="number"
-                    min={0}
-                    max={70}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="0"
                     value={experienceYears}
-                    onChange={(e) => setExperienceYears(e.target.value)}
+                    onChange={(e) => setExperienceYears(sanitizeDigits(e.target.value, 2))}
                     required
                   />
                   {fieldErrors.experienceYears?.[0] && (
@@ -331,7 +366,7 @@ export function RegisterDoctorPage() {
                     maxLength={6}
                     placeholder="6-digit PIN"
                     value={pinCode}
-                    onChange={(e) => setPinCode(e.target.value)}
+                    onChange={(e) => setPinCode(sanitizeDigits(e.target.value, 6))}
                     required
                   />
                   {fieldErrors.pinCode?.[0] && (
@@ -343,27 +378,41 @@ export function RegisterDoctorPage() {
                   <label htmlFor="doc-duration">Consultation Duration (Minutes)</label>
                   <input
                     id="doc-duration"
-                    type="number"
-                    min={5}
-                    max={120}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={3}
+                    placeholder="15"
                     value={consultationDurationMin}
-                    onChange={(e) => setConsultationDurationMin(e.target.value)}
+                    onChange={(e) => setConsultationDurationMin(sanitizeDigits(e.target.value, 3))}
                     required
                   />
+                  {fieldErrors.consultationDurationMin?.[0] && (
+                    <span className="field-error">{fieldErrors.consultationDurationMin[0]}</span>
+                  )}
                 </div>
 
                 <div className="field-group">
-                  <label htmlFor="doc-fee">Consultation Fee (Optional, INR)</label>
+                  <label htmlFor="doc-fee">Consultation Fee (Optional, Whole INR)</label>
                   <input
                     id="doc-fee"
-                    type="number"
-                    min={0}
-                    placeholder="Optional"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="e.g., 500"
                     value={consultationFee}
-                    onChange={(e) => setConsultationFee(e.target.value)}
+                    onChange={(e) => setConsultationFee(sanitizeDigits(e.target.value, 6))}
                   />
+                  {fieldErrors.consultationFee?.[0] && (
+                    <span className="field-error">{fieldErrors.consultationFee[0]}</span>
+                  )}
                 </div>
               </div>
+
+              <ProfilePhotoPicker
+                id="doc-profile-photo"
+                selectedFile={profilePhoto}
+                onChange={setProfilePhoto}
+              />
 
               <div className="field-group">
                 <span className="field-label">Specializations (Select 1 to 5)</span>

@@ -6,6 +6,11 @@ import {
   refreshRateLimiter,
   registerRateLimiter,
 } from '../../middlewares/auth.js';
+import {
+  optionalProfilePhotoUpload,
+  singleProfilePhotoUpload,
+  uploadRateLimiter,
+} from '../../middlewares/upload.js';
 import { createEmailServiceFromEnv } from '../../services/email.service.js';
 import type { JwtConfig } from '../../utils/tokens.js';
 import { AuthController } from './auth.controller.js';
@@ -43,12 +48,30 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   });
   const verifyCsrfOrigin = createCsrfOriginCheck(config.frontendUrl);
 
-  router.post('/register/patient', registerRateLimiter, controller.registerPatient);
-  router.post('/register/doctor', registerRateLimiter, controller.registerDoctor);
+  router.post(
+    '/register/patient',
+    registerRateLimiter,
+    optionalProfilePhotoUpload,
+    controller.registerPatient,
+  );
+  router.post(
+    '/register/doctor',
+    registerRateLimiter,
+    optionalProfilePhotoUpload,
+    controller.registerDoctor,
+  );
   router.post('/login', loginRateLimiter, controller.login);
   router.post('/refresh', refreshRateLimiter, verifyCsrfOrigin, controller.refresh);
   router.post('/logout', verifyCsrfOrigin, controller.logout);
   router.get('/me', authenticate, controller.me);
+  router.get('/me/photo', authenticate, controller.getMyPhoto);
+  router.patch(
+    '/me/photo',
+    authenticate,
+    uploadRateLimiter,
+    singleProfilePhotoUpload,
+    controller.updateMyPhoto,
+  );
   router.post('/verify-email/request', registerRateLimiter, controller.requestEmailVerification);
   router.post('/verify-email/resend', registerRateLimiter, controller.requestEmailVerification);
   router.post('/verify-email/confirm', loginRateLimiter, controller.confirmEmailVerification);

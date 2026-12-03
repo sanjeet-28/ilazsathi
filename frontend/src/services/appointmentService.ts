@@ -27,12 +27,19 @@ export interface AppointmentDto {
     area: string;
     pinCode: string;
     consultationFee: string | number | null;
+    isVerified?: boolean;
+    hasProfilePhoto?: boolean;
   };
   patient: {
     id: string;
     fullName: string;
     phone: string;
   };
+  review?: {
+    id: string;
+    rating: number;
+    createdAt: string;
+  } | null;
 }
 
 export async function createAppointmentRequest(payload: {

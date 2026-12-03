@@ -1,4 +1,4 @@
-import { apiDownloadFile, apiFetch } from './apiClient';
+import { API_BASE_URL, apiDownloadFile, apiFetch } from './apiClient';
 import type { DoctorProfileDto, VerificationStatus } from '../types/auth';
 
 export type DoctorDocumentType =
@@ -109,6 +109,11 @@ export async function resubmitVerificationRequest(): Promise<DetailedDoctorProfi
   return res.data.doctor;
 }
 
+export interface RatingSummaryDto {
+  averageRating: number | null;
+  reviewCount: number;
+}
+
 export interface PublicDoctorListItemDto {
   id: string;
   fullName: string;
@@ -120,9 +125,16 @@ export interface PublicDoctorListItemDto {
   city: string;
   area: string;
   pinCode: string;
+  isVerified: boolean;
+  hasProfilePhoto: boolean;
+  ratingSummary: RatingSummaryDto;
   specializations: Array<{
     specialization: { id: string; name: string; slug: string };
   }>;
+}
+
+export function getPublicDoctorPhotoUrl(doctorId: string): string {
+  return `${API_BASE_URL}/doctors/${encodeURIComponent(doctorId)}/photo`;
 }
 
 export interface AvailabilityWindowDto {
@@ -228,4 +240,59 @@ export async function updateMyAvailabilityRequest(
     },
   );
   return res.data.windows;
+}
+
+export interface DoctorPrivateFeedbackItemDto {
+  id: string;
+  rating: number;
+  feedback: string | null;
+  createdAt: string;
+  appointmentDate: string;
+}
+
+export interface DoctorPrivateFeedbackResponseDto {
+  summary: RatingSummaryDto;
+  items: DoctorPrivateFeedbackItemDto[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export async function fetchMyDoctorFeedbackRequest(
+  page = 1,
+  limit = 10,
+): Promise<DoctorPrivateFeedbackResponseDto> {
+  const res = await apiFetch<{ success: boolean; data: DoctorPrivateFeedbackResponseDto }>(
+    `/reviews/doctor/me?page=${page}&limit=${limit}`,
+  );
+  return res.data;
+}
+
+export async function submitAppointmentReviewRequest(payload: {
+  appointmentId: string;
+  rating: number;
+  feedback?: string;
+}): Promise<{
+  id: string;
+  appointmentId: string;
+  doctorId: string;
+  rating: number;
+  hasFeedback: boolean;
+  createdAt: string;
+}> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: {
+      review: {
+        id: string;
+        appointmentId: string;
+        doctorId: string;
+        rating: number;
+        hasFeedback: boolean;
+        createdAt: string;
+      };
+    };
+  }>('/reviews', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.data.review;
 }

@@ -7,11 +7,13 @@ import {
   validateAndPersistPrivateDocument,
 } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
+import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
 import {
   getTodayIstDateString,
   parseIstDateToUtcRange,
   timeStringToMinutes,
 } from '../../utils/istTime.js';
+import { formatRatingSummary } from '../reviews/reviews.service.js';
 import type {
   PublicDoctorsQuery,
   UpdateAvailabilityInput,
@@ -41,6 +43,12 @@ const DOCTOR_PROFILE_SELECT = {
   area: true,
   pinCode: true,
   verificationStatus: true,
+  profilePhotoStorageKey: true,
+  user: {
+    select: {
+      accountStatus: true,
+    },
+  },
   lastSubmittedAt: true,
   verifiedAt: true,
   createdAt: true,
@@ -111,9 +119,197 @@ export class DoctorsService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    const [doctors, total] = await Promise.all([
-      this.db.doctorProfile.findMany({
-        where,
+    let doctors: Array<{
+      id: string;
+      fullName: string;
+      qualification: string;
+      experienceYears: number;
+      bio: string | null;
+      consultationFee: unknown;
+      consultationDurationMin: number;
+      city: string;
+      area: string;
+      pinCode: string;
+      profilePhotoStorageKey?: string | null;
+      specializations: Array<{ specialization: { id: string; name: string; slug: string } }>;
+    }>;
+    let total: number;
+
+    try {
+      [doctors, total] = await Promise.all([
+        this.db.doctorProfile.findMany({
+          where,
+          select: {
+            id: true,
+            fullName: true,
+            qualification: true,
+            experienceYears: true,
+            bio: true,
+            consultationFee: true,
+            consultationDurationMin: true,
+            city: true,
+            area: true,
+            pinCode: true,
+            profilePhotoStorageKey: true,
+            specializations: {
+              select: {
+                specialization: {
+                  select: { id: true, name: true, slug: true },
+                },
+              },
+            },
+          },
+          orderBy: { fullName: 'asc' },
+          skip,
+          take: query.limit,
+        }),
+        this.db.doctorProfile.count({ where }),
+      ]);
+    } catch (err) {
+      if (!isPrismaMissingSchemaError(err)) {
+        throw err;
+      }
+      [doctors, total] = await Promise.all([
+        this.db.doctorProfile.findMany({
+          where,
+          select: {
+            id: true,
+            fullName: true,
+            qualification: true,
+            experienceYears: true,
+            bio: true,
+            consultationFee: true,
+            consultationDurationMin: true,
+            city: true,
+            area: true,
+            pinCode: true,
+            specializations: {
+              select: {
+                specialization: {
+                  select: { id: true, name: true, slug: true },
+                },
+              },
+            },
+          },
+          orderBy: { fullName: 'asc' },
+          skip,
+          take: query.limit,
+        }),
+        this.db.doctorProfile.count({ where }),
+      ]);
+    }
+
+    const doctorIds = doctors.map((d) => d.id);
+    const ratingsByDoctor = new Map<string, { averageRating: number | null; reviewCount: number }>();
+    if (doctorIds.length > 0 && typeof this.db.doctorReview?.groupBy === 'function') {
+      try {
+        const grouped = await this.db.doctorReview.groupBy({
+          by: ['doctorId'],
+          where: { doctorId: { in: doctorIds } },
+          _avg: { rating: true },
+          _count: { _all: true },
+        });
+        for (const row of grouped) {
+          ratingsByDoctor.set(
+            row.doctorId,
+            formatRatingSummary(row._avg.rating, row._count._all),
+          );
+        }
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    return {
+      doctors: doctors.map(({ profilePhotoStorageKey, ...doc }) => ({
+        ...doc,
+        isVerified: true,
+        hasProfilePhoto: Boolean(profilePhotoStorageKey),
+        ratingSummary: ratingsByDoctor.get(doc.id) ?? { averageRating: null, reviewCount: 0 },
+      })),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getPublicDoctorById(doctorId: string) {
+    let doctor: {
+      id: string;
+      fullName: string;
+      qualification: string;
+      experienceYears: number;
+      bio: string | null;
+      consultationFee: unknown;
+      consultationDurationMin: number;
+      city: string;
+      area: string;
+      pinCode: string;
+      profilePhotoStorageKey?: string | null;
+      specializations: Array<{ specialization: { id: string; name: string; slug: string } }>;
+      availabilities: Array<{
+        id: string;
+        dayOfWeek: number;
+        startTime: string;
+        endTime: string;
+        slotDurationMin: number;
+      }>;
+    } | null;
+
+    try {
+      doctor = await this.db.doctorProfile.findFirst({
+        where: {
+          id: doctorId,
+          verificationStatus: 'APPROVED',
+          user: { accountStatus: 'ACTIVE' },
+        },
+        select: {
+          id: true,
+          fullName: true,
+          qualification: true,
+          experienceYears: true,
+          bio: true,
+          consultationFee: true,
+          consultationDurationMin: true,
+          city: true,
+          area: true,
+          pinCode: true,
+          profilePhotoStorageKey: true,
+          specializations: {
+            select: {
+              specialization: {
+                select: { id: true, name: true, slug: true },
+              },
+            },
+          },
+          availabilities: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              slotDurationMin: true,
+            },
+            orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+          },
+        },
+      });
+    } catch (err) {
+      if (!isPrismaMissingSchemaError(err)) {
+        throw err;
+      }
+      doctor = await this.db.doctorProfile.findFirst({
+        where: {
+          id: doctorId,
+          verificationStatus: 'APPROVED',
+          user: { accountStatus: 'ACTIVE' },
+        },
         select: {
           id: true,
           fullName: true,
@@ -132,26 +328,51 @@ export class DoctorsService {
               },
             },
           },
+          availabilities: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+              slotDurationMin: true,
+            },
+            orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
+          },
         },
-        orderBy: { fullName: 'asc' },
-        skip,
-        take: query.limit,
-      }),
-      this.db.doctorProfile.count({ where }),
-    ]);
+      });
+    }
 
+    if (!doctor) {
+      throw new AppError(404, 'Approved doctor profile not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    let ratingSummary = { averageRating: null as number | null, reviewCount: 0 };
+    if (typeof this.db.doctorReview?.aggregate === 'function') {
+      try {
+        const agg = await this.db.doctorReview.aggregate({
+          where: { doctorId: doctor.id },
+          _avg: { rating: true },
+          _count: { _all: true },
+        });
+        ratingSummary = formatRatingSummary(agg._avg.rating, agg._count._all);
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    const { profilePhotoStorageKey, ...publicFields } = doctor;
     return {
-      doctors,
-      pagination: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / query.limit)),
-      },
+      ...publicFields,
+      isVerified: true,
+      hasProfilePhoto: Boolean(profilePhotoStorageKey),
+      ratingSummary,
     };
   }
 
-  async getPublicDoctorById(doctorId: string) {
+  async getPublicApprovedDoctorPhoto(doctorId: string) {
     const doctor = await this.db.doctorProfile.findFirst({
       where: {
         id: doctorId,
@@ -159,42 +380,19 @@ export class DoctorsService {
         user: { accountStatus: 'ACTIVE' },
       },
       select: {
-        id: true,
-        fullName: true,
-        qualification: true,
-        experienceYears: true,
-        bio: true,
-        consultationFee: true,
-        consultationDurationMin: true,
-        city: true,
-        area: true,
-        pinCode: true,
-        specializations: {
-          select: {
-            specialization: {
-              select: { id: true, name: true, slug: true },
-            },
-          },
-        },
-        availabilities: {
-          where: { isActive: true },
-          select: {
-            id: true,
-            dayOfWeek: true,
-            startTime: true,
-            endTime: true,
-            slotDurationMin: true,
-          },
-          orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }],
-        },
+        profilePhotoStorageKey: true,
+        profilePhotoMimeType: true,
       },
     });
 
-    if (!doctor) {
-      throw new AppError(404, 'Approved doctor profile not found', 'DOCTOR_NOT_FOUND');
+    if (!doctor?.profilePhotoStorageKey || !doctor.profilePhotoMimeType) {
+      throw new AppError(404, 'Doctor profile photo not found', 'PHOTO_NOT_FOUND');
     }
 
-    return doctor;
+    return {
+      storageKey: doctor.profilePhotoStorageKey,
+      mimeType: doctor.profilePhotoMimeType,
+    };
   }
 
   async getMyAvailability(userId: string) {
@@ -360,16 +558,46 @@ export class DoctorsService {
   }
 
   async getMyProfile(userId: string) {
-    const doctor = await this.db.doctorProfile.findUnique({
-      where: { userId },
-      select: DOCTOR_PROFILE_SELECT,
-    });
+    try {
+      const doctor = await this.db.doctorProfile.findUnique({
+        where: { userId },
+        select: DOCTOR_PROFILE_SELECT,
+      });
 
-    if (!doctor) {
-      throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+      if (!doctor) {
+        throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+      }
+
+      const { profilePhotoStorageKey, user, ...rest } = doctor;
+      return {
+        ...rest,
+        isVerified:
+          doctor.verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE',
+        hasProfilePhoto: Boolean(profilePhotoStorageKey),
+      };
+    } catch (err) {
+      if (!isPrismaMissingSchemaError(err)) {
+        throw err;
+      }
+
+      const { profilePhotoStorageKey: _omit, ...legacySelect } = DOCTOR_PROFILE_SELECT;
+      const doctor = await this.db.doctorProfile.findUnique({
+        where: { userId },
+        select: legacySelect,
+      });
+
+      if (!doctor) {
+        throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
+      }
+
+      const { user, ...rest } = doctor;
+      return {
+        ...rest,
+        isVerified:
+          doctor.verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE',
+        hasProfilePhoto: false,
+      };
     }
-
-    return doctor;
   }
 
   async updateMyProfile(userId: string, input: UpdateDoctorProfileInput) {

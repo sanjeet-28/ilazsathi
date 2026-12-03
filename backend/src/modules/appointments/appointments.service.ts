@@ -3,6 +3,7 @@ import type { AppointmentStatus, UserRole } from '../../generated/prisma/enums.j
 import { enqueueAppointmentNotification } from '../../services/outbox.service.js';
 import { AppError } from '../../utils/errors.js';
 import { getIstDateAndMinutes, timeStringToMinutes } from '../../utils/istTime.js';
+import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
 import type {
   AppointmentDecisionInput,
   CreateAppointmentInput,
@@ -31,6 +32,13 @@ const APPOINTMENT_SELECT = {
       area: true,
       pinCode: true,
       consultationFee: true,
+      verificationStatus: true,
+      profilePhotoStorageKey: true,
+      user: {
+        select: {
+          accountStatus: true,
+        },
+      },
     },
   },
   patient: {
@@ -40,7 +48,41 @@ const APPOINTMENT_SELECT = {
       phone: true,
     },
   },
+  review: {
+    select: {
+      id: true,
+      rating: true,
+      createdAt: true,
+    },
+  },
 } as const;
+
+function formatAppointmentList<
+  T extends {
+    doctor: {
+      verificationStatus?: string;
+      profilePhotoStorageKey?: string | null;
+      user?: { accountStatus?: string } | null;
+      [key: string]: unknown;
+    };
+    review?: { id: string; rating: number; createdAt: Date } | null;
+    [key: string]: unknown;
+  },
+>(rows: T[], role: UserRole) {
+  return rows.map((row) => {
+    const { verificationStatus, profilePhotoStorageKey, user, ...doctorRest } = row.doctor;
+    const isVerified = verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE';
+    return {
+      ...row,
+      doctor: {
+        ...doctorRest,
+        isVerified,
+        hasProfilePhoto: Boolean(profilePhotoStorageKey),
+      },
+      review: role === 'PATIENT' ? (row.review ?? null) : undefined,
+    };
+  });
+}
 
 export class AppointmentsService {
   constructor(private readonly db: typeof prisma = prisma) {}
@@ -183,14 +225,30 @@ export class AppointmentsService {
         throw new AppError(404, 'Patient profile not found', 'PATIENT_NOT_FOUND');
       }
 
-      return this.db.appointment.findMany({
-        where: {
-          patientId: patient.id,
-          ...(status ? { status } : {}),
-        },
-        select: APPOINTMENT_SELECT,
-        orderBy: { scheduledStart: 'desc' },
-      });
+      try {
+        const rows = await this.db.appointment.findMany({
+          where: {
+            patientId: patient.id,
+            ...(status ? { status } : {}),
+          },
+          select: APPOINTMENT_SELECT,
+          orderBy: { scheduledStart: 'desc' },
+        });
+        return formatAppointmentList(rows, 'PATIENT');
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) throw err;
+        const { review: _r, doctor: docSel, ...baseSelect } = APPOINTMENT_SELECT;
+        const { profilePhotoStorageKey: _p, ...legacyDocSelect } = docSel.select;
+        const rows = await this.db.appointment.findMany({
+          where: {
+            patientId: patient.id,
+            ...(status ? { status } : {}),
+          },
+          select: { ...baseSelect, doctor: { select: legacyDocSelect } },
+          orderBy: { scheduledStart: 'desc' },
+        });
+        return formatAppointmentList(rows, 'PATIENT');
+      }
     }
 
     if (role === 'DOCTOR') {
@@ -202,14 +260,30 @@ export class AppointmentsService {
         throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
       }
 
-      return this.db.appointment.findMany({
-        where: {
-          doctorId: doctor.id,
-          ...(status ? { status } : {}),
-        },
-        select: APPOINTMENT_SELECT,
-        orderBy: { scheduledStart: 'desc' },
-      });
+      try {
+        const rows = await this.db.appointment.findMany({
+          where: {
+            doctorId: doctor.id,
+            ...(status ? { status } : {}),
+          },
+          select: APPOINTMENT_SELECT,
+          orderBy: { scheduledStart: 'desc' },
+        });
+        return formatAppointmentList(rows, 'DOCTOR');
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) throw err;
+        const { review: _r, doctor: docSel, ...baseSelect } = APPOINTMENT_SELECT;
+        const { profilePhotoStorageKey: _p, ...legacyDocSelect } = docSel.select;
+        const rows = await this.db.appointment.findMany({
+          where: {
+            doctorId: doctor.id,
+            ...(status ? { status } : {}),
+          },
+          select: { ...baseSelect, doctor: { select: legacyDocSelect } },
+          orderBy: { scheduledStart: 'desc' },
+        });
+        return formatAppointmentList(rows, 'DOCTOR');
+      }
     }
 
     throw new AppError(403, 'Only patients and doctors have personal appointments', 'FORBIDDEN');

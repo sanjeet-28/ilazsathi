@@ -78,7 +78,13 @@ export const updateDoctorProfileSchema = z
     registrationCouncil: z.string().trim().min(2).max(150).optional(),
     experienceYears: z.coerce.number().int().min(0).max(70).optional(),
     bio: z.string().trim().max(2000).nullable().optional(),
-    consultationFee: z.coerce.number().min(0).max(100000).nullable().optional(),
+    consultationFee: z.coerce
+      .number()
+      .int('Consultation fee must be a whole INR amount')
+      .min(0)
+      .max(100000)
+      .nullable()
+      .optional(),
     consultationDurationMin: z.coerce.number().int().min(5).max(120).optional(),
     city: z.string().trim().min(2).max(100).optional(),
     area: z.string().trim().min(2).max(150).optional(),

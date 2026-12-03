@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { AccountPhotoCard } from '../components/AccountPhotoCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { RatingSummaryBadge } from '../components/StarRatingInput';
+import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
@@ -14,6 +17,7 @@ import {
 } from '../services/appointmentService';
 import {
   downloadMyDocumentRequest,
+  fetchMyDoctorFeedbackRequest,
   getMyAvailabilityRequest,
   getMyDoctorProfileRequest,
   listMyDocumentsRequest,
@@ -25,9 +29,11 @@ import {
   type DetailedDoctorProfileDto,
   type DoctorDocumentDto,
   type DoctorDocumentType,
+  type DoctorPrivateFeedbackResponseDto,
 } from '../services/doctorService';
 import type { SpecializationDto } from '../types/auth';
 import { formatIstDateTime, formatIstTimeRange, WEEKDAY_NAMES } from '../utils/dateTime';
+import { sanitizeDigits } from '../utils/numericInput';
 
 const DOCUMENT_TYPE_LABELS: Record<DoctorDocumentType, string> = {
   MEDICAL_REGISTRATION_CERT: 'Medical Registration Certificate',
@@ -43,6 +49,7 @@ export function DoctorDashboardPage() {
   const [profile, setProfile] = useState<DetailedDoctorProfileDto | null>(null);
   const [documents, setDocuments] = useState<DoctorDocumentDto[]>([]);
   const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
+  const [feedbackData, setFeedbackData] = useState<DoctorPrivateFeedbackResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -114,8 +121,9 @@ export function DoctorDashboardPage() {
       fetchSpecializationsRequest(),
       getMyAvailabilityRequest(),
       listMyAppointmentsRequest(),
+      fetchMyDoctorFeedbackRequest().catch(() => null),
     ])
-      .then(([docProfile, docFiles, specs, availWindows, appts]) => {
+      .then(([docProfile, docFiles, specs, availWindows, appts, privateFeedback]) => {
         if (!active) return;
         setProfile(docProfile);
         hydrateForm(docProfile);
@@ -123,6 +131,7 @@ export function DoctorDashboardPage() {
         setSpecializations(specs);
         setWindows(availWindows);
         setAppointments(appts);
+        setFeedbackData(privateFeedback);
       })
       .catch((err) => {
         if (!active) return;
@@ -322,7 +331,10 @@ export function DoctorDashboardPage() {
           <div className="dashboard-header">
             <div>
               <p className="section-eyebrow">Doctor Dashboard</p>
-              <h1>{profile?.fullName || user?.email}</h1>
+              <div className="doctor-name-row">
+                <h1>{profile?.fullName || user?.email}</h1>
+                <VerifiedBadge isVerified={profile?.isVerified} />
+              </div>
             </div>
             <button type="button" className="btn btn-outline" onClick={handleLogout}>
               Log Out
@@ -361,6 +373,14 @@ export function DoctorDashboardPage() {
                 </div>
 
                 <h2>Verification Status &amp; Review History</h2>
+                <AccountPhotoCard
+                  hasProfilePhoto={profile.hasProfilePhoto}
+                  onPhotoUpdated={async () => {
+                    const updated = await getMyDoctorProfileRequest();
+                    setProfile(updated);
+                    await refreshProfile();
+                  }}
+                />
                 <p>
                   {profile.verificationStatus === 'APPROVED'
                     ? 'Your profile is approved. Changing qualification, registration number, council, or specializations will require re-verification.'
@@ -460,32 +480,35 @@ export function DoctorDashboardPage() {
                         <label htmlFor="edit-exp">Experience (Years)</label>
                         <input
                           id="edit-exp"
-                          type="number"
-                          min={0}
-                          max={70}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={2}
                           value={experienceYears}
-                          onChange={(e) => setExperienceYears(e.target.value)}
+                          onChange={(e) => setExperienceYears(sanitizeDigits(e.target.value, 2))}
                         />
                       </div>
                       <div className="field-group">
                         <label htmlFor="edit-duration">Slot Duration (Min)</label>
                         <input
                           id="edit-duration"
-                          type="number"
-                          min={5}
-                          max={120}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
                           value={consultationDurationMin}
-                          onChange={(e) => setConsultationDurationMin(e.target.value)}
+                          onChange={(e) =>
+                            setConsultationDurationMin(sanitizeDigits(e.target.value, 3))
+                          }
                         />
                       </div>
                       <div className="field-group">
-                        <label htmlFor="edit-fee">Consultation Fee (INR)</label>
+                        <label htmlFor="edit-fee">Consultation Fee (Whole INR)</label>
                         <input
                           id="edit-fee"
-                          type="number"
-                          min={0}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
                           value={consultationFee}
-                          onChange={(e) => setConsultationFee(e.target.value)}
+                          onChange={(e) => setConsultationFee(sanitizeDigits(e.target.value, 6))}
                         />
                       </div>
                       <div className="field-group">
@@ -513,9 +536,10 @@ export function DoctorDashboardPage() {
                         <input
                           id="edit-pin"
                           type="text"
+                          inputMode="numeric"
                           maxLength={6}
                           value={pinCode}
-                          onChange={(e) => setPinCode(e.target.value)}
+                          onChange={(e) => setPinCode(sanitizeDigits(e.target.value, 6))}
                           required
                         />
                       </div>
@@ -682,11 +706,14 @@ export function DoctorDashboardPage() {
                       <label htmlFor="avail-slot">Slot Duration (Min)</label>
                       <input
                         id="avail-slot"
-                        type="number"
-                        min={5}
-                        max={120}
-                        value={newSlotMin}
-                        onChange={(e) => setNewSlotMin(Number(e.target.value))}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        value={String(newSlotMin)}
+                        onChange={(e) => {
+                          const digits = sanitizeDigits(e.target.value, 3);
+                          setNewSlotMin(digits ? Number(digits) : 0);
+                        }}
                       />
                     </div>
                     <div className="field-group">
@@ -832,6 +859,45 @@ export function DoctorDashboardPage() {
                   )}
                 </section>
               </div>
+
+              <section className="dashboard-card">
+                <div className="card-top-row">
+                  <h2>Private Patient Feedback</h2>
+                  {feedbackData && (
+                    <RatingSummaryBadge
+                      averageRating={feedbackData.summary.averageRating}
+                      reviewCount={feedbackData.summary.reviewCount}
+                    />
+                  )}
+                </div>
+                <p className="field-hint">
+                  Written feedback from completed appointments is private and visible only to you.
+                </p>
+
+                {!feedbackData || feedbackData.items.length === 0 ? (
+                  <p className="field-hint">No patient reviews received yet.</p>
+                ) : (
+                  <ul className="doc-list">
+                    {feedbackData.items.map((item) => (
+                      <li key={item.id} className="doc-item">
+                        <div>
+                          <div className="appt-title-row">
+                            <strong>&#9733; {item.rating}/5</strong>
+                            <span className="doc-sub">
+                              Consultation: {formatIstDateTime(item.appointmentDate)}
+                            </span>
+                          </div>
+                          {item.feedback ? (
+                            <p className="feedback-quote">{item.feedback}</p>
+                          ) : (
+                            <p className="field-hint">Rating submitted without written feedback.</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             </div>
           ) : null}
         </div>

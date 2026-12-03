@@ -37,6 +37,8 @@ export function createDoctorsRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Ro
   // Public discovery (strictly APPROVED + ACTIVE doctors only)
   router.get('/', controller.listPublic);
   router.get('/:id', controller.getPublicById);
+  router.get('/:id/photo', controller.getPublicPhoto);
+  router.get('/:id/rating-summary', controller.getPublicRatingSummary);
   router.get('/:id/slots', controller.getPublicSlots);
 
   return router;

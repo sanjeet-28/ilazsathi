@@ -152,12 +152,21 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Updated `.container` in `frontend/src/App.css` to `width: 94%; max-width: 1760px; padding: 0;` (3% side spacing on large viewports such as `1911px` and `1440px`), `padding: 0 32px` at `<=1024px` (tablet), and `padding: 0 16px` at `<=560px` (mobile), with `overflow-x: clip` on `html`/`body`.
 - Widened `.hero-search-bar` (`max-width: 780px`), `.hero-banner-frame` (`max-width: 580px`), and `.gallery-carousel` (`max-width: 1200px`) while keeping forms, modals, and prose blocks at readable widths.
 
+### Profile Photos, Verified Badge, Password Visibility, Numeric Inputs & Doctor Reviews + Auth Fix (Complete; Migration Pending Approval)
+- **Password Visibility**: Added accessible `PasswordField.tsx` eye/eye-off toggle across `LoginPage.tsx`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, and `ResetPasswordPage.tsx`.
+- **Optional Profile Photos**: Added `profilePhotoStorage.ts` (5 MB max, JPEG/PNG/WebP `file-type` magic-byte validation, UUID storage keys in private `backend/uploads/profile-photos/`, temp file cleanup on error), `optionalProfilePhotoUpload`/`singleProfilePhotoUpload` in `upload.ts`, `GET/PATCH /api/v1/auth/me/photo`, public `GET /api/v1/doctors/:id/photo` (APPROVED+ACTIVE only), `ProfilePhotoPicker.tsx`, and `AccountPhotoCard.tsx`.
+- **Verified Doctor Badge**: Added `VerifiedBadge.tsx` (inline blue verification SVG, as no blue tick image asset existed in `frontend/src/assets/`) driven strictly by backend `isVerified` (`APPROVED` + `ACTIVE`).
+- **Numeric Inputs**: Replaced `type="number"` spinners with `type="text" inputMode="numeric"` + `sanitizeDigits` on `experienceYears`, `consultationFee` (whole INR), `consultationDurationMin`, `slotDurationMin`, and `pinCode` (preserving leading zeroes), matched by backend Zod validation.
+- **Doctor Reviews & Private Feedback**: Added `DoctorReview` model in `schema.prisma`, incremental migration `backend/prisma/migrations/20261203_profile_photos_and_reviews/migration.sql` (**not yet applied to `ilazsathi_db`**), `POST /api/v1/reviews`, `GET /api/v1/reviews/doctor/me`, `GET /api/v1/doctors/:id/rating-summary`, `StarRatingInput.tsx`/`RatingSummaryBadge.tsx` on patient completed appointments, search cards, doctor profiles, and doctor dashboard.
+- **Registration & Login Fix**: Diagnosed `500` errors on login/registration caused by `PrismaClient` querying unapplied `profilePhotoStorageKey` / `DoctorReview` (`P2022`/`P2021`) while `20261203_profile_photos_and_reviews` is awaiting approval; added `prismaErrors.ts` graceful fallbacks in `auth.service.ts`, `doctors.service.ts`, `appointments.service.ts`, and `reviews.service.ts`, structured local error logging in `app.ts`, and complete client/field-level validation feedback in `RegisterDoctorPage.tsx` and `RegisterPatientPage.tsx`.
+- **Verification**: `36/36` backend tests passing (`features.test.ts` + existing suites), backend & frontend `typecheck` and `build` clean.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0–10, UI Redesign, Dynamic Healthcare Image Library, and Responsive Content Width Expansion complete (`29/29` backend tests passing, clean frontend and backend builds).
+- Phase 0–10, UI Redesign, Dynamic Healthcare Image Library, Width Expansion, Additional Features & Auth Fix complete (`36/36` backend tests passing, clean frontend and backend builds; `20261203_profile_photos_and_reviews` SQL prepared and awaiting approval).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

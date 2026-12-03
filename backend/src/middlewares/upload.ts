@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { getPrivateDocumentRoot, MAX_DOCUMENT_BYTES } from '../utils/documentStorage.js';
 import { AppError } from '../utils/errors.js';
+import { MAX_PROFILE_PHOTO_BYTES } from '../utils/profilePhotoStorage.js';
 
 const TEMP_UPLOAD_DIR = path.join(getPrivateDocumentRoot(), '_tmp');
 
@@ -48,6 +49,56 @@ export function singleDocumentUpload(req: Request, res: Response, next: NextFunc
 
     next(err);
   });
+}
+
+const multerPhotoUpload = multer({
+  storage,
+  limits: {
+    fileSize: MAX_PROFILE_PHOTO_BYTES,
+    files: 1,
+  },
+});
+
+function handlePhotoUpload(req: Request, res: Response, next: NextFunction): void {
+  multerPhotoUpload.single('profilePhoto')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        next(new AppError(400, 'Profile photo exceeds maximum 5 MB limit', 'FILE_TOO_LARGE'));
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        next(
+          new AppError(
+            400,
+            'Upload one image in the "profilePhoto" field',
+            'INVALID_UPLOAD_FIELD',
+          ),
+        );
+        return;
+      }
+      next(new AppError(400, err.message, 'UPLOAD_ERROR'));
+      return;
+    }
+
+    next(err);
+  });
+}
+
+export function optionalProfilePhotoUpload(req: Request, res: Response, next: NextFunction): void {
+  if (!req.is('multipart/form-data')) {
+    next();
+    return;
+  }
+  handlePhotoUpload(req, res, next);
+}
+
+export function singleProfilePhotoUpload(req: Request, res: Response, next: NextFunction): void {
+  handlePhotoUpload(req, res, next);
 }
 
 export const uploadRateLimiter = rateLimit({

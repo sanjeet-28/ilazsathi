@@ -6,6 +6,7 @@ export interface PatientProfileDto {
   id: string;
   fullName: string;
   phone: string;
+  hasProfilePhoto?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -24,6 +25,8 @@ export interface DoctorProfileDto {
   area: string;
   pinCode: string;
   verificationStatus: VerificationStatus;
+  isVerified?: boolean;
+  hasProfilePhoto?: boolean;
   lastSubmittedAt: string;
   verifiedAt: string | null;
   createdAt: string;
@@ -52,6 +55,7 @@ export interface RegisterPatientPayload {
   password: string;
   fullName: string;
   phone: string;
+  profilePhoto?: File | null;
 }
 
 export interface RegisterDoctorPayload {
@@ -69,6 +73,7 @@ export interface RegisterDoctorPayload {
   area: string;
   pinCode: string;
   specializationIds: string[];
+  profilePhoto?: File | null;
 }
 
 export interface LoginPayload {

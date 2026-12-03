@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { RatingSummaryBadge } from '../components/StarRatingInput';
+import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { createAppointmentRequest } from '../services/appointmentService';
 import {
   getPublicDoctorByIdRequest,
+  getPublicDoctorPhotoUrl,
   getPublicDoctorSlotsRequest,
   type DoctorSlotDto,
   type PublicDoctorDetailDto,
@@ -128,11 +131,26 @@ export function DoctorProfilePage() {
           ) : (
             <div className="dashboard-grid">
               <section className="dashboard-card">
-                <div className="card-top-row">
-                  <h1>{doctor.fullName}</h1>
-                  <span className="status-pill status-pill--approved">Verified Doctor</span>
+                <div className="profile-header-with-photo">
+                  {doctor.hasProfilePhoto && (
+                    <img
+                      src={getPublicDoctorPhotoUrl(doctor.id)}
+                      alt={`${doctor.fullName} profile photo`}
+                      className="profile-avatar-lg"
+                    />
+                  )}
+                  <div className="profile-header-meta">
+                    <div className="doctor-name-row">
+                      <h1>{doctor.fullName}</h1>
+                      <VerifiedBadge isVerified={doctor.isVerified} />
+                    </div>
+                    <p className="doctor-qual">{doctor.qualification}</p>
+                    <RatingSummaryBadge
+                      averageRating={doctor.ratingSummary.averageRating}
+                      reviewCount={doctor.ratingSummary.reviewCount}
+                    />
+                  </div>
                 </div>
-                <p className="doctor-qual">{doctor.qualification}</p>
                 <p>{doctor.bio || 'No biography provided.'}</p>
 
                 <dl className="profile-dl">
@@ -181,7 +199,10 @@ export function DoctorProfilePage() {
               </section>
 
               <section className="dashboard-card">
-                <h2>Book an Appointment</h2>
+                <div className="doctor-name-row">
+                  <h2>Book an Appointment</h2>
+                  <VerifiedBadge isVerified={doctor.isVerified} />
+                </div>
                 <p className="field-hint">
                   All slot times are shown in <strong>Asia/Kolkata (IST)</strong>. New requests
                   start as <strong>PENDING</strong> until confirmed by the doctor.

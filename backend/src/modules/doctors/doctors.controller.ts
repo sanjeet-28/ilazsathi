@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import { safeUnlink } from '../../utils/documentStorage.js';
+import { resolveSafeProfilePhotoPath } from '../../utils/profilePhotoStorage.js';
+import { ReviewsService } from '../reviews/reviews.service.js';
 import type { DoctorsService } from './doctors.service.js';
 import {
   doctorSlotsQuerySchema,
@@ -12,7 +14,10 @@ import {
 } from './doctors.validators.js';
 
 export class DoctorsController {
-  constructor(private readonly doctorsService: DoctorsService) {}
+  constructor(
+    private readonly doctorsService: DoctorsService,
+    private readonly reviewsService: ReviewsService = new ReviewsService(),
+  ) {}
 
   listPublic = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -39,6 +44,43 @@ export class DoctorsController {
       res.status(200).json({
         success: true,
         data: { doctor },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const doctorId = String(req.params.id || '');
+      const photo = await this.doctorsService.getPublicApprovedDoctorPhoto(doctorId);
+      const filePath = resolveSafeProfilePhotoPath(photo.storageKey);
+      try {
+        await fs.access(filePath);
+      } catch {
+        throw new AppError(404, 'Doctor profile photo not found', 'PHOTO_NOT_FOUND');
+      }
+
+      res.setHeader('Content-Type', photo.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.sendFile(filePath);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicRatingSummary = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const doctorId = String(req.params.id || '');
+      const summary = await this.reviewsService.getPublicDoctorRatingSummary(doctorId);
+      res.status(200).json({
+        success: true,
+        data: { ratingSummary: summary },
       });
     } catch (err) {
       next(err);

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { AccountPhotoCard } from '../components/AccountPhotoCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { StarRatingInput } from '../components/StarRatingInput';
+import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import {
@@ -10,10 +13,11 @@ import {
   listMyAppointmentsRequest,
   type AppointmentDto,
 } from '../services/appointmentService';
+import { submitAppointmentReviewRequest } from '../services/doctorService';
 import { formatIstDateTime, formatIstTimeRange } from '../utils/dateTime';
 
 export function PatientDashboardPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
@@ -21,6 +25,9 @@ export function PatientDashboardPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [draftRatings, setDraftRatings] = useState<Record<string, number>>({});
+  const [draftFeedback, setDraftFeedback] = useState<Record<string, string>>({});
+  const [submittingReviewId, setSubmittingReviewId] = useState<string | null>(null);
 
   const loadAppointments = useCallback(async () => {
     setLoading(true);
@@ -57,6 +64,40 @@ export function PatientDashboardPage() {
   async function handleLogout() {
     await logout();
     navigate('/login', { replace: true });
+  }
+
+  async function handleReviewSubmit(appointmentId: string) {
+    const rating = draftRatings[appointmentId] ?? 5;
+    const feedbackText = draftFeedback[appointmentId]?.trim();
+    setMessage('');
+    setError('');
+    setSubmittingReviewId(appointmentId);
+    try {
+      const review = await submitAppointmentReviewRequest({
+        appointmentId,
+        rating,
+        ...(feedbackText ? { feedback: feedbackText } : {}),
+      });
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a.id === appointmentId
+            ? {
+                ...a,
+                review: {
+                  id: review.id,
+                  rating: review.rating,
+                  createdAt: review.createdAt,
+                },
+              }
+            : a,
+        ),
+      );
+      setMessage('Thank you! Your review has been submitted.');
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Unable to submit review.');
+    } finally {
+      setSubmittingReviewId(null);
+    }
   }
 
   return (
@@ -103,6 +144,10 @@ export function PatientDashboardPage() {
                   <dd>{user?.accountStatus}</dd>
                 </div>
               </dl>
+              <AccountPhotoCard
+                hasProfilePhoto={user?.patientProfile?.hasProfilePhoto}
+                onPhotoUpdated={refreshProfile}
+              />
             </section>
 
             <section className="dashboard-card">
@@ -143,6 +188,7 @@ export function PatientDashboardPage() {
                         <div>
                           <div className="appt-title-row">
                             <strong>{appt.doctor.fullName}</strong>
+                            <VerifiedBadge isVerified={appt.doctor.isVerified} />
                             <span className={`status-pill status-pill--${appt.status.toLowerCase()}`}>
                               {appt.status}
                             </span>
@@ -156,6 +202,52 @@ export function PatientDashboardPage() {
                           </div>
                           {appt.cancellationReason && (
                             <div className="doc-sub">Note: {appt.cancellationReason}</div>
+                          )}
+
+                          {appt.status === 'COMPLETED' && (
+                            <div className="review-box">
+                              {appt.review ? (
+                                <p className="review-submitted-note">
+                                  Your rating: &#9733; {appt.review.rating}/5 · Review submitted
+                                </p>
+                              ) : (
+                                <div className="review-form-inline">
+                                  <span className="field-label">Rate this consultation</span>
+                                  <StarRatingInput
+                                    value={draftRatings[appt.id] ?? 5}
+                                    disabled={submittingReviewId === appt.id}
+                                    onChange={(nextRating) =>
+                                      setDraftRatings((prev) => ({
+                                        ...prev,
+                                        [appt.id]: nextRating,
+                                      }))
+                                    }
+                                  />
+                                  <textarea
+                                    rows={2}
+                                    maxLength={2000}
+                                    placeholder="Optional private feedback for the doctor..."
+                                    value={draftFeedback[appt.id] ?? ''}
+                                    onChange={(e) =>
+                                      setDraftFeedback((prev) => ({
+                                        ...prev,
+                                        [appt.id]: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={submittingReviewId === appt.id}
+                                    onClick={() => void handleReviewSubmit(appt.id)}
+                                  >
+                                    {submittingReviewId === appt.id
+                                      ? 'Submitting...'
+                                      : 'Submit Review'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
                         {canCancel && (

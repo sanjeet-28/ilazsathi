@@ -1,6 +1,12 @@
+import fs from 'node:fs/promises';
 import type { CookieOptions, NextFunction, Request, Response } from 'express';
+import { safeUnlink } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
-import type { AuthService } from './auth.service.js';
+import {
+  resolveSafeProfilePhotoPath,
+  validateAndPersistProfilePhoto,
+} from '../../utils/profilePhotoStorage.js';
+import type { AuthService, ProfilePhotoMeta } from './auth.service.js';
 import {
   emailRequestSchema,
   loginSchema,
@@ -46,6 +52,7 @@ export class AuthController {
   ) {}
 
   registerPatient = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    let persistedPhoto: ProfilePhotoMeta | undefined;
     try {
       const parsed = registerPatientSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -54,9 +61,15 @@ export class AuthController {
         });
       }
 
+      if (req.file) {
+        const stored = await validateAndPersistProfilePhoto(req.file.path, req.file.size);
+        persistedPhoto = { storageKey: stored.storageKey, mimeType: stored.mimeType };
+      }
+
       const result = await this.authService.registerPatient(
         parsed.data,
         extractSessionMeta(req),
+        persistedPhoto,
       );
       res.cookie(
         REFRESH_COOKIE_NAME,
@@ -71,11 +84,16 @@ export class AuthController {
         },
       });
     } catch (err) {
+      await safeUnlink(req.file?.path);
+      if (persistedPhoto) {
+        await safeUnlink(resolveSafeProfilePhotoPath(persistedPhoto.storageKey)).catch(() => {});
+      }
       next(err);
     }
   };
 
   registerDoctor = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    let persistedPhoto: ProfilePhotoMeta | undefined;
     try {
       const parsed = registerDoctorSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -84,9 +102,15 @@ export class AuthController {
         });
       }
 
+      if (req.file) {
+        const stored = await validateAndPersistProfilePhoto(req.file.path, req.file.size);
+        persistedPhoto = { storageKey: stored.storageKey, mimeType: stored.mimeType };
+      }
+
       const result = await this.authService.registerDoctor(
         parsed.data,
         extractSessionMeta(req),
+        persistedPhoto,
       );
       res.cookie(
         REFRESH_COOKIE_NAME,
@@ -102,6 +126,10 @@ export class AuthController {
         },
       });
     } catch (err) {
+      await safeUnlink(req.file?.path);
+      if (persistedPhoto) {
+        await safeUnlink(resolveSafeProfilePhotoPath(persistedPhoto.storageKey)).catch(() => {});
+      }
       next(err);
     }
   };
@@ -188,6 +216,56 @@ export class AuthController {
         data: { user },
       });
     } catch (err) {
+      next(err);
+    }
+  };
+
+  getMyPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+
+      const photo = await this.authService.getMyProfilePhoto(req.auth.userId);
+      const filePath = resolveSafeProfilePhotoPath(photo.storageKey);
+      try {
+        await fs.access(filePath);
+      } catch {
+        throw new AppError(404, 'Profile photo file not found', 'PHOTO_NOT_FOUND');
+      }
+
+      res.setHeader('Content-Type', photo.mimeType);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.sendFile(filePath);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateMyPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    let persistedPhoto: ProfilePhotoMeta | undefined;
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      if (!req.file) {
+        throw new AppError(400, 'A profilePhoto file is required', 'FILE_REQUIRED');
+      }
+
+      const stored = await validateAndPersistProfilePhoto(req.file.path, req.file.size);
+      persistedPhoto = { storageKey: stored.storageKey, mimeType: stored.mimeType };
+      const result = await this.authService.updateMyProfilePhoto(req.auth.userId, persistedPhoto);
+
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      await safeUnlink(req.file?.path);
+      if (persistedPhoto) {
+        await safeUnlink(resolveSafeProfilePhotoPath(persistedPhoto.storageKey)).catch(() => {});
+      }
       next(err);
     }
   };

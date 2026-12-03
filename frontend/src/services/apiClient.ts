@@ -1,4 +1,4 @@
-const API_BASE_URL =
+export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '') || 'http://localhost:5000/api/v1';
 
 export class ApiClientError extends Error {
@@ -177,4 +177,35 @@ export async function apiDownloadFile(
   link.click();
   link.remove();
   URL.revokeObjectURL(objectUrl);
+}
+
+export async function apiFetchBlobUrl(path: string, skipRetry = false): Promise<string | null> {
+  const headers = new Headers();
+  if (inMemoryAccessToken) {
+    headers.set('Authorization', `Bearer ${inMemoryAccessToken}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+  });
+
+  if (response.status === 401 && !skipRetry) {
+    const refreshed = await refreshAccessTokenSingleFlight();
+    if (refreshed) {
+      return apiFetchBlobUrl(path, true);
+    }
+  }
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
 }

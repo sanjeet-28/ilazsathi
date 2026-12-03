@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { PasswordField } from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { getDashboardPathForRole } from '../types/auth';
@@ -86,10 +87,9 @@ export function LoginPage() {
 
               <div className="field-group">
                 <label htmlFor="login-password">Password</label>
-                <input
+                <PasswordField
                   id="login-password"
                   name="password"
-                  type="password"
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   value={password}

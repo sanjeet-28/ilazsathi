@@ -6,8 +6,10 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createDoctorsRouter } from './modules/doctors/doctors.routes.js';
+import { createReviewsRouter } from './modules/reviews/reviews.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
 import { AppError } from './utils/errors.js';
+import { getPrismaErrorCode, isPrismaMissingSchemaError, isPrismaUniqueError } from './utils/prismaErrors.js';
 import type { JwtConfig } from './utils/tokens.js';
 
 export interface AppConfig {
@@ -61,6 +63,7 @@ export function createApp(config: AppConfig): express.Express {
   app.use('/api/v1/specializations', createSpecializationsRouter());
   app.use('/api/v1/doctors', createDoctorsRouter(jwtConfig));
   app.use('/api/v1/appointments', createAppointmentsRouter(jwtConfig));
+  app.use('/api/v1/reviews', createReviewsRouter(jwtConfig));
   app.use('/api/v1/admin', createAdminRouter(jwtConfig));
 
   app.use((_req: Request, res: Response) => {
@@ -70,7 +73,7 @@ export function createApp(config: AppConfig): express.Express {
     });
   });
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AppError) {
       res.status(err.statusCode).json({
         success: false,
@@ -81,10 +84,48 @@ export function createApp(config: AppConfig): express.Express {
       return;
     }
 
-    console.error('Unhandled request error:', err);
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid JSON request body',
+        code: 'INVALID_JSON',
+      });
+      return;
+    }
+
+    if (isPrismaUniqueError(err)) {
+      res.status(409).json({
+        success: false,
+        message: 'A record with these details already exists.',
+        code: 'CONFLICT',
+      });
+      return;
+    }
+
+    if (isPrismaMissingSchemaError(err)) {
+      console.error(
+        `[API 503] ${req.method} ${req.path} schema migration pending:`,
+        err instanceof Error ? err.message : err,
+      );
+      res.status(503).json({
+        success: false,
+        message: 'Database migration is pending for this feature.',
+        code: 'SCHEMA_MIGRATION_PENDING',
+      });
+      return;
+    }
+
+    console.error(`[API 500] ${req.method} ${req.path} failed`, {
+      name: err instanceof Error ? err.name : 'UnknownError',
+      code: getPrismaErrorCode(err),
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : undefined,
+    });
+
     res.status(500).json({
       success: false,
       message: 'Internal server error',
+      code: 'INTERNAL_ERROR',
     });
   });
 

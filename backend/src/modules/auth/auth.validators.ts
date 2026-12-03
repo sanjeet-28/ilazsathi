@@ -33,20 +33,49 @@ export const registerDoctorSchema = z.object({
   qualification: z.string().trim().min(2, 'Qualification is required').max(255),
   registrationNumber: z.string().trim().min(2, 'Registration number is required').max(100),
   registrationCouncil: z.string().trim().min(2, 'Registration council is required').max(150),
-  experienceYears: z.coerce.number().int().min(0).max(70),
+  experienceYears: z.coerce.number().int('Experience years must be a whole number').min(0).max(70),
   bio: z.string().trim().max(2000).optional(),
-  consultationFee: z.coerce.number().min(0).max(100000).optional(),
-  consultationDurationMin: z.coerce.number().int().min(5).max(120).default(15),
+  consultationFee: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number()
+      .int('Consultation fee must be a whole INR amount')
+      .min(0, 'Consultation fee cannot be negative')
+      .max(100000, 'Consultation fee cannot exceed 100000')
+      .optional(),
+  ),
+  consultationDurationMin: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? 15 : val),
+    z.coerce.number().int().min(5).max(120).default(15),
+  ),
   city: z.string().trim().min(2, 'City is required').max(100),
   area: z.string().trim().min(2, 'Area is required').max(150),
   pinCode: z
     .string()
     .trim()
     .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number'),
-  specializationIds: z
-    .array(z.string().uuid('Invalid specialization ID'))
-    .min(1, 'At least one specialization is required')
-    .max(5),
+  specializationIds: z.preprocess(
+    (val) => {
+      if (Array.isArray(val)) return val;
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (trimmed.startsWith('[')) {
+          try {
+            const parsed: unknown = JSON.parse(trimmed);
+            if (Array.isArray(parsed)) return parsed;
+          } catch {
+            return val;
+          }
+        }
+        return trimmed ? [trimmed] : [];
+      }
+      return val;
+    },
+    z
+      .array(z.string().uuid('Invalid specialization ID'))
+      .min(1, 'At least one specialization is required')
+      .max(5),
+  ),
 });
 
 export const loginSchema = z.object({

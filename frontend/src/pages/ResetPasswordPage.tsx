@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { PasswordField } from '../components/PasswordField';
 import { ApiClientError } from '../services/apiClient';
 import { resetPasswordRequest } from '../services/authService';
 
@@ -86,9 +87,8 @@ export function ResetPasswordPage() {
             <form className="auth-form" onSubmit={handleSubmit} noValidate>
               <div className="field-group">
                 <label htmlFor="reset-password">New Password</label>
-                <input
+                <PasswordField
                   id="reset-password"
-                  type="password"
                   autoComplete="new-password"
                   placeholder="Min 8 chars, upper, lower & number"
                   value={newPassword}
@@ -99,9 +99,8 @@ export function ResetPasswordPage() {
 
               <div className="field-group">
                 <label htmlFor="reset-confirm">Confirm New Password</label>
-                <input
+                <PasswordField
                   id="reset-confirm"
-                  type="password"
                   autoComplete="new-password"
                   placeholder="Re-enter new password"
                   value={confirmPassword}
