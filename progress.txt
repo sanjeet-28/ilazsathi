@@ -170,6 +170,11 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 ### Password Policy Simplification (Complete)
 - Updated password policy across backend (`auth.validators.ts`, `prisma/seed.ts`), frontend (`passwordValidation.ts`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `ResetPasswordPage.tsx`), and tests (`auth.test.ts`): minimum 5 Unicode characters (`Array.from(val).length >= 5`), no complexity rules, no arbitrary max length, no trimming/mutation, and no complexity rejection on login.
 
+### Profile Photo Registration Blocker Fix (Complete)
+- Separated optional profile photo persistence from core account creation in both `auth.service.ts` (`registerPatient` / `registerDoctor`) and `frontend/src/services/authService.ts` (`PATCH /api/v1/auth/me/photo` after account creation).
+- When `20261203_profile_photos_and_reviews` is still pending (`P2022`), registration succeeds cleanly (`201`) without leaving partial/duplicate accounts, cleans up orphan photo files, and displays a clear non-blocking dashboard notice (`AuthContext.tsx` `photoNotice` on `PatientDashboardPage.tsx` and `DoctorDashboardPage.tsx`) explaining the photo can be uploaded later.
+- Verified `37/37` backend tests passing, backend & frontend `typecheck` & `build`, and `npm run db:check` (`20261203_profile_photos_and_reviews` still pending, not applied).
+
 ---
 
 ## Current Project Status

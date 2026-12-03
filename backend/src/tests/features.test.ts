@@ -700,3 +700,131 @@ test('auth route-controller-service regression: patient registration, doctor reg
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('registration with optional profile photo succeeds both when migration is applied and when migration is pending (P2022)', async () => {
+  const { AuthService: RealAuthService } = await import('../modules/auth/auth.service.js');
+  const { resolveSafeProfilePhotoPath: resolvePhotoPath } = await import(
+    '../utils/profilePhotoStorage.js'
+  );
+  const { getPrivateProfilePhotoRoot } = await import('../utils/profilePhotoStorage.js');
+  const crypto = await import('node:crypto');
+
+  const jwt = {
+    secret: 'test-secret-key-min-32-characters-long',
+    issuer: 'ilajsathi-api',
+    audience: 'ilajsathi-web',
+    expiresIn: '15m',
+  };
+
+  async function createDummyPersistedPhoto() {
+    const root = getPrivateProfilePhotoRoot();
+    await fs.mkdir(root, { recursive: true });
+    const storageKey = `${crypto.randomUUID()}.png`;
+    await fs.writeFile(resolvePhotoPath(storageKey, root), 'png-stub');
+    return { storageKey, mimeType: 'image/png' };
+  }
+
+  for (const simulatePendingMigration of [false, true]) {
+    let savedPatientPhoto: string | null = null;
+    let savedDoctorPhoto: string | null = null;
+
+    const mockDb = {
+      user: { findUnique: async () => null },
+      doctorProfile: {
+        findUnique: async () => null,
+        update: async ({ data }: { data: { profilePhotoStorageKey: string } }) => {
+          if (simulatePendingMigration) {
+            const p2022 = new Error('Unknown column DoctorProfile.profilePhotoStorageKey');
+            Object.assign(p2022, { code: 'P2022' });
+            throw p2022;
+          }
+          savedDoctorPhoto = data.profilePhotoStorageKey;
+          return {};
+        },
+      },
+      patientProfile: {
+        update: async ({ data }: { data: { profilePhotoStorageKey: string } }) => {
+          if (simulatePendingMigration) {
+            const p2022 = new Error('Unknown column PatientProfile.profilePhotoStorageKey');
+            Object.assign(p2022, { code: 'P2022' });
+            throw p2022;
+          }
+          savedPatientPhoto = data.profilePhotoStorageKey;
+          return {};
+        },
+      },
+      specialization: {
+        findMany: async () => [{ id: '550e8400-e29b-41d4-a716-446655440000' }],
+      },
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          user: {
+            create: async ({ data }: { data: { email: string; role: 'PATIENT' | 'DOCTOR' } }) => ({
+              id: `user-${data.role.toLowerCase()}`,
+              email: data.email,
+              role: data.role,
+              accountStatus: 'ACTIVE',
+              doctorProfile: data.role === 'DOCTOR' ? { verificationStatus: 'PENDING' } : undefined,
+            }),
+          },
+          authSession: {
+            create: async () => ({ id: 'sess-1' }),
+          },
+        }),
+    };
+
+    const service = new RealAuthService({ jwt, refreshTokenTtlDays: 7 }, mockDb as never);
+    const patPhoto = await createDummyPersistedPhoto();
+    const docPhoto = await createDummyPersistedPhoto();
+
+    try {
+      const patResult = await service.registerPatient(
+        {
+          email: 'pat-photo@example.com',
+          password: 'abcde',
+          fullName: 'Photo Patient',
+          phone: '9876543210',
+        },
+        {},
+        patPhoto,
+      );
+
+      const docResult = await service.registerDoctor(
+        {
+          email: 'doc-photo@example.com',
+          password: 'abcde',
+          fullName: 'Dr. Photo',
+          qualification: 'MBBS',
+          registrationNumber: 'REG-555',
+          registrationCouncil: 'MCI',
+          experienceYears: 4,
+          consultationDurationMin: 15,
+          city: 'Delhi',
+          area: 'Saket',
+          pinCode: '110017',
+          specializationIds: ['550e8400-e29b-41d4-a716-446655440000'],
+        },
+        {},
+        docPhoto,
+      );
+
+      if (simulatePendingMigration) {
+        assert.equal(patResult.photoUploadStatus, 'PENDING_MIGRATION');
+        assert.ok(patResult.photoUploadMessage);
+        assert.equal(docResult.photoUploadStatus, 'PENDING_MIGRATION');
+        assert.ok(docResult.photoUploadMessage);
+        // Orphan persisted photos were cleaned up
+        await assert.rejects(() => fs.access(resolvePhotoPath(patPhoto.storageKey)));
+        await assert.rejects(() => fs.access(resolvePhotoPath(docPhoto.storageKey)));
+      } else {
+        assert.equal(patResult.photoUploadStatus, 'SAVED');
+        assert.equal(savedPatientPhoto, patPhoto.storageKey);
+        assert.equal(docResult.photoUploadStatus, 'SAVED');
+        assert.equal(savedDoctorPhoto, docPhoto.storageKey);
+      }
+    } finally {
+      await fs.unlink(resolvePhotoPath(patPhoto.storageKey)).catch(() => {});
+      await fs.unlink(resolvePhotoPath(docPhoto.storageKey)).catch(() => {});
+    }
+  }
+});

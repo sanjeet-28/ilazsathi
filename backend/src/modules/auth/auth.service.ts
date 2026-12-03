@@ -47,6 +47,8 @@ export interface AuthResult {
   accessToken: string;
   refreshToken: string;
   doctorVerificationStatus?: VerificationStatus;
+  photoUploadStatus?: 'SAVED' | 'PENDING_MIGRATION';
+  photoUploadMessage?: string;
 }
 
 // Constant-time dummy Argon2id hash used when login email does not exist.
@@ -100,12 +102,6 @@ export class AuthService {
               create: {
                 fullName: input.fullName,
                 phone: input.phone,
-                ...(photo
-                  ? {
-                      profilePhotoStorageKey: photo.storageKey,
-                      profilePhotoMimeType: photo.mimeType,
-                    }
-                  : {}),
               },
             },
           },
@@ -150,6 +146,30 @@ export class AuthService {
       throw err;
     }
 
+    let photoUploadStatus: AuthResult['photoUploadStatus'];
+    let photoUploadMessage: string | undefined;
+    if (photo) {
+      try {
+        await this.db.patientProfile.update({
+          where: { userId: user.id },
+          data: {
+            profilePhotoStorageKey: photo.storageKey,
+            profilePhotoMimeType: photo.mimeType,
+          },
+        });
+        photoUploadStatus = 'SAVED';
+      } catch (err) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+        if (isPrismaMissingSchemaError(err)) {
+          photoUploadStatus = 'PENDING_MIGRATION';
+          photoUploadMessage =
+            'Account created successfully. Profile photo storage requires the pending database migration, so you can upload your photo later from your dashboard.';
+        } else {
+          throw err;
+        }
+      }
+    }
+
     const accessToken = await signAccessToken(
       { userId: user.id, sessionId: session.id, role: user.role },
       this.config.jwt,
@@ -157,7 +177,13 @@ export class AuthService {
 
     void this.requestEmailVerification(user.email).catch(() => {});
 
-    return { user, accessToken, refreshToken: rawRefreshToken };
+    return {
+      user,
+      accessToken,
+      refreshToken: rawRefreshToken,
+      ...(photoUploadStatus ? { photoUploadStatus } : {}),
+      ...(photoUploadMessage ? { photoUploadMessage } : {}),
+    };
   }
 
   async registerDoctor(
@@ -233,12 +259,6 @@ export class AuthService {
                 area: input.area,
                 pinCode: input.pinCode,
                 verificationStatus: 'PENDING',
-                ...(photo
-                  ? {
-                      profilePhotoStorageKey: photo.storageKey,
-                      profilePhotoMimeType: photo.mimeType,
-                    }
-                  : {}),
                 specializations: {
                   create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
                 },
@@ -299,6 +319,30 @@ export class AuthService {
       throw err;
     }
 
+    let photoUploadStatus: AuthResult['photoUploadStatus'];
+    let photoUploadMessage: string | undefined;
+    if (photo) {
+      try {
+        await this.db.doctorProfile.update({
+          where: { userId: user.id },
+          data: {
+            profilePhotoStorageKey: photo.storageKey,
+            profilePhotoMimeType: photo.mimeType,
+          },
+        });
+        photoUploadStatus = 'SAVED';
+      } catch (err) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+        if (isPrismaMissingSchemaError(err)) {
+          photoUploadStatus = 'PENDING_MIGRATION';
+          photoUploadMessage =
+            'Account created successfully. Profile photo storage requires the pending database migration, so you can upload your photo later from your dashboard.';
+        } else {
+          throw err;
+        }
+      }
+    }
+
     const accessToken = await signAccessToken(
       { userId: user.id, sessionId: session.id, role: user.role },
       this.config.jwt,
@@ -311,6 +355,8 @@ export class AuthService {
       accessToken,
       refreshToken: rawRefreshToken,
       doctorVerificationStatus: verificationStatus,
+      ...(photoUploadStatus ? { photoUploadStatus } : {}),
+      ...(photoUploadMessage ? { photoUploadMessage } : {}),
     };
   }
 

@@ -1,4 +1,5 @@
 import {
+  ApiClientError,
   apiFetch,
   apiFetchBlobUrl,
   refreshAccessTokenSingleFlight,
@@ -36,70 +37,60 @@ interface SpecializationsResponse {
   };
 }
 
+export interface RegistrationOutcome {
+  user: AuthUser;
+  photoNotice: string | null;
+}
+
+async function uploadOptionalPhotoAfterRegistration(photo?: File | null): Promise<string | null> {
+  if (!photo) {
+    return null;
+  }
+
+  try {
+    await updateMyProfilePhotoRequest(photo);
+    return null;
+  } catch (err) {
+    if (err instanceof ApiClientError && err.code === 'SCHEMA_MIGRATION_PENDING') {
+      return 'Your account was created successfully. Profile photo storage requires the pending database migration, so you can upload your selected photo later from your dashboard.';
+    }
+    const reason = err instanceof Error ? err.message : 'Photo upload failed.';
+    return `Your account was created successfully, but your selected profile photo could not be uploaded yet (${reason}). You can add it later from your dashboard.`;
+  }
+}
+
 export async function registerPatientRequest(
   payload: RegisterPatientPayload,
-): Promise<AuthUser> {
-  let body: BodyInit;
-  if (payload.profilePhoto) {
-    const formData = new FormData();
-    formData.append('email', payload.email);
-    formData.append('password', payload.password);
-    formData.append('fullName', payload.fullName);
-    formData.append('phone', payload.phone);
-    formData.append('profilePhoto', payload.profilePhoto);
-    body = formData;
-  } else {
-    const { profilePhoto: _unused, ...jsonPayload } = payload;
-    body = JSON.stringify(jsonPayload);
-  }
+): Promise<RegistrationOutcome> {
+  const { profilePhoto, ...jsonPayload } = payload;
 
   const res = await apiFetch<AuthTokenResponse>('/auth/register/patient', {
     method: 'POST',
-    body,
+    body: JSON.stringify(jsonPayload),
     skipAuth: true,
     skipRetry: true,
   });
   setAccessToken(res.data.accessToken);
-  return fetchCurrentUserRequest();
+  const photoNotice = await uploadOptionalPhotoAfterRegistration(profilePhoto);
+  const user = await fetchCurrentUserRequest();
+  return { user, photoNotice };
 }
 
 export async function registerDoctorRequest(
   payload: RegisterDoctorPayload,
-): Promise<AuthUser> {
-  let body: BodyInit;
-  if (payload.profilePhoto) {
-    const formData = new FormData();
-    formData.append('email', payload.email);
-    formData.append('password', payload.password);
-    formData.append('fullName', payload.fullName);
-    formData.append('qualification', payload.qualification);
-    formData.append('registrationNumber', payload.registrationNumber);
-    formData.append('registrationCouncil', payload.registrationCouncil);
-    formData.append('experienceYears', String(payload.experienceYears));
-    if (payload.bio) formData.append('bio', payload.bio);
-    if (payload.consultationFee !== undefined) {
-      formData.append('consultationFee', String(payload.consultationFee));
-    }
-    formData.append('consultationDurationMin', String(payload.consultationDurationMin));
-    formData.append('city', payload.city);
-    formData.append('area', payload.area);
-    formData.append('pinCode', payload.pinCode);
-    formData.append('specializationIds', JSON.stringify(payload.specializationIds));
-    formData.append('profilePhoto', payload.profilePhoto);
-    body = formData;
-  } else {
-    const { profilePhoto: _unused, ...jsonPayload } = payload;
-    body = JSON.stringify(jsonPayload);
-  }
+): Promise<RegistrationOutcome> {
+  const { profilePhoto, ...jsonPayload } = payload;
 
   const res = await apiFetch<AuthTokenResponse>('/auth/register/doctor', {
     method: 'POST',
-    body,
+    body: JSON.stringify(jsonPayload),
     skipAuth: true,
     skipRetry: true,
   });
   setAccessToken(res.data.accessToken);
-  return fetchCurrentUserRequest();
+  const photoNotice = await uploadOptionalPhotoAfterRegistration(profilePhoto);
+  const user = await fetchCurrentUserRequest();
+  return { user, photoNotice };
 }
 
 export async function fetchMyProfilePhotoUrlRequest(): Promise<string | null> {

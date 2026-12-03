@@ -27,6 +27,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
+  photoNotice: string | null;
+  clearPhotoNotice: () => void;
   login: (payload: LoginPayload) => Promise<AuthUser>;
   registerPatient: (payload: RegisterPatientPayload) => Promise<AuthUser>;
   registerDoctor: (payload: RegisterDoctorPayload) => Promise<AuthUser>;
@@ -39,6 +41,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+
+  const clearPhotoNotice = useCallback(() => {
+    setPhotoNotice(null);
+  }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -72,18 +79,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const registerPatient = useCallback(
     async (payload: RegisterPatientPayload): Promise<AuthUser> => {
-      const authenticatedUser = await registerPatientRequest(payload);
-      setUser(authenticatedUser);
-      return authenticatedUser;
+      const outcome = await registerPatientRequest(payload);
+      setUser(outcome.user);
+      setPhotoNotice(outcome.photoNotice);
+      return outcome.user;
     },
     [],
   );
 
   const registerDoctor = useCallback(
     async (payload: RegisterDoctorPayload): Promise<AuthUser> => {
-      const authenticatedUser = await registerDoctorRequest(payload);
-      setUser(authenticatedUser);
-      return authenticatedUser;
+      const outcome = await registerDoctorRequest(payload);
+      setUser(outcome.user);
+      setPhotoNotice(outcome.photoNotice);
+      return outcome.user;
     },
     [],
   );
@@ -94,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setAccessToken(null);
       setUser(null);
+      setPhotoNotice(null);
     }
   }, []);
 
@@ -114,13 +124,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isAuthenticated: Boolean(user),
       isInitializing,
+      photoNotice,
+      clearPhotoNotice,
       login,
       registerPatient,
       registerDoctor,
       logout,
       refreshProfile,
     }),
-    [user, isInitializing, login, registerPatient, registerDoctor, logout, refreshProfile],
+    [
+      user,
+      isInitializing,
+      photoNotice,
+      clearPhotoNotice,
+      login,
+      registerPatient,
+      registerDoctor,
+      logout,
+      refreshProfile,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

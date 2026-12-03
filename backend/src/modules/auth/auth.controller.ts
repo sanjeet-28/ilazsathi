@@ -81,6 +81,8 @@ export class AuthController {
         data: {
           user: result.user,
           accessToken: result.accessToken,
+          ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
+          ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
       });
     } catch (err) {
@@ -123,6 +125,8 @@ export class AuthController {
           user: result.user,
           verificationStatus: result.doctorVerificationStatus,
           accessToken: result.accessToken,
+          ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
+          ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
       });
     } catch (err) {

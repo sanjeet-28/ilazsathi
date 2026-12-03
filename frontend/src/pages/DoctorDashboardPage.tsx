@@ -43,7 +43,7 @@ const DOCUMENT_TYPE_LABELS: Record<DoctorDocumentType, string> = {
 };
 
 export function DoctorDashboardPage() {
-  const { user, logout, refreshProfile } = useAuth();
+  const { user, logout, refreshProfile, photoNotice, clearPhotoNotice } = useAuth();
   const navigate = useNavigate();
 
   const [profile, setProfile] = useState<DetailedDoctorProfileDto | null>(null);
@@ -351,6 +351,18 @@ export function DoctorDashboardPage() {
             </div>
           ) : profile ? (
             <div className="dashboard-stack">
+              {photoNotice && (
+                <div className="form-feedback form-feedback--info" role="status">
+                  <span>{photoNotice}</span>{' '}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={clearPhotoNotice}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <EmailVerificationBanner />
 
               <section className="dashboard-card">

@@ -17,7 +17,7 @@ import { submitAppointmentReviewRequest } from '../services/doctorService';
 import { formatIstDateTime, formatIstTimeRange } from '../utils/dateTime';
 
 export function PatientDashboardPage() {
-  const { user, logout, refreshProfile } = useAuth();
+  const { user, logout, refreshProfile, photoNotice, clearPhotoNotice } = useAuth();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
@@ -122,6 +122,18 @@ export function PatientDashboardPage() {
           </div>
 
           <div className="dashboard-stack">
+            {photoNotice && (
+              <div className="form-feedback form-feedback--info" role="status">
+                <span>{photoNotice}</span>{' '}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={clearPhotoNotice}
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <EmailVerificationBanner />
 
             <section className="dashboard-card">
