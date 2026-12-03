@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { HealthcareImage } from '../components/HealthcareImage';
+import { getHealthcareImageByCategory } from '../lib/healthcareImages';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import {
@@ -313,6 +315,26 @@ export function DoctorsSearchPage() {
                   <li>Asia/Kolkata Slot Scheduling</li>
                 </ul>
               </div>
+
+              {(() => {
+                const discoveryImage = getHealthcareImageByCategory('womens-care');
+                if (!discoveryImage) return null;
+                return (
+                  <figure className="sidebar-photo-card">
+                    <HealthcareImage
+                      src={discoveryImage.src}
+                      alt={discoveryImage.alt}
+                      className="sidebar-photo-frame"
+                      width={360}
+                      height={202}
+                    />
+                    <figcaption className="sidebar-photo-caption">
+                      Illustrative consultation photograph. Only admin-approved doctor profiles
+                      appear in directory results.
+                    </figcaption>
+                  </figure>
+                );
+              })()}
             </aside>
           </div>
         </section>

@@ -100,6 +100,10 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
               <img
                 src={banner}
                 alt="Healthcare professionals representing ilajsathi.com"
+                width={560}
+                height={373}
+                loading="eager"
+                fetchPriority="high"
                 className="hero-banner"
               />
             </div>

@@ -1,5 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { HealthcareImage } from '../components/HealthcareImage';
+import {
+  getHealthcareImageByCategory,
+  type HealthcareImageAsset,
+} from '../lib/healthcareImages';
 import { fetchSpecializationsRequest } from '../services/authService';
 import type { SpecializationDto } from '../types/auth';
 
@@ -118,6 +123,21 @@ function getSpecialityIcon(slug: string): ReactNode {
   }
 }
 
+function getSpecialityImage(slug: string): HealthcareImageAsset | undefined {
+  switch (slug) {
+    case 'general-physician':
+      return getHealthcareImageByCategory('general-consultation');
+    case 'paediatrics':
+      return getHealthcareImageByCategory('family-child');
+    case 'cardiology':
+      return getHealthcareImageByCategory('senior-care');
+    case 'gynaecology':
+      return getHealthcareImageByCategory('womens-care');
+    default:
+      return undefined;
+  }
+}
+
 export function SpecialitiesSection() {
   const [specialities, setSpecialities] = useState<SpecializationDto[]>(FALLBACK_SPECIALITIES);
 
@@ -155,22 +175,35 @@ export function SpecialitiesSection() {
         </div>
 
         <div className="specialities-grid">
-          {specialities.map((item) => (
-            <article key={item.id} className="speciality-card">
-              <div className="speciality-circle">{getSpecialityIcon(item.slug)}</div>
-              <h3>{item.name}</h3>
-              <p>
-                {SPECIALITY_SUMMARIES[item.slug] ||
-                  'Consult admin-verified specialists in this field'}
-              </p>
-              <Link
-                to={`/doctors?specialization=${encodeURIComponent(item.slug)}`}
-                className="btn btn-primary btn-pill btn-sm"
-              >
-                Book Now &rarr;
-              </Link>
-            </article>
-          ))}
+          {specialities.map((item) => {
+            const specImage = getSpecialityImage(item.slug);
+            return (
+              <article key={item.id} className="speciality-card">
+                {specImage ? (
+                  <HealthcareImage
+                    src={specImage.src}
+                    alt={specImage.alt}
+                    className="speciality-thumb"
+                    width={320}
+                    height={180}
+                  />
+                ) : (
+                  <div className="speciality-circle">{getSpecialityIcon(item.slug)}</div>
+                )}
+                <h3>{item.name}</h3>
+                <p>
+                  {SPECIALITY_SUMMARIES[item.slug] ||
+                    'Consult admin-verified specialists in this field'}
+                </p>
+                <Link
+                  to={`/doctors?specialization=${encodeURIComponent(item.slug)}`}
+                  className="btn btn-primary btn-pill btn-sm"
+                >
+                  Book Now &rarr;
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>

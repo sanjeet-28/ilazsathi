@@ -3,10 +3,12 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { HeroSection } from '../sections/HeroSection';
 import { SpecialitiesSection } from '../sections/SpecialitiesSection';
-import { FindDoctorSection } from '../sections/FindDoctorSection';
+import { PatientFamilySection } from '../sections/PatientFamilySection';
 import { HowItWorksSection } from '../sections/HowItWorksSection';
 import { HelpAdviceSection } from '../sections/HelpAdviceSection';
 import { AboutSection } from '../sections/AboutSection';
+import { CommunityHealthcareSection } from '../sections/CommunityHealthcareSection';
+import { HealthcareGallerySection } from '../sections/HealthcareGallerySection';
 import { TrustSection } from '../sections/TrustSection';
 import { ReviewsSection } from '../sections/ReviewsSection';
 
@@ -24,10 +26,12 @@ export function HomePage() {
       <main>
         <HeroSection onDoctorJoin={handleNavigateToDoctorRegister} />
         <SpecialitiesSection />
-        <FindDoctorSection onDoctorJoin={handleNavigateToDoctorRegister} />
+        <PatientFamilySection />
         <HowItWorksSection />
-        <HelpAdviceSection />
+        <CommunityHealthcareSection />
         <AboutSection />
+        <HelpAdviceSection />
+        <HealthcareGallerySection />
         <TrustSection />
         <ReviewsSection />
       </main>

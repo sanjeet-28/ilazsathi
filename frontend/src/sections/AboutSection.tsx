@@ -1,4 +1,6 @@
+import { HealthcareImage } from '../components/HealthcareImage';
 import { SectionHeading } from '../components/SectionHeading';
+import { getHealthcareImageByCategory } from '../lib/healthcareImages';
 
 const PILLARS = [
   {
@@ -24,6 +26,8 @@ const PILLARS = [
 ] as const;
 
 export function AboutSection() {
+  const aboutImage = getHealthcareImageByCategory('digital-consultation');
+
   return (
     <section id="about" className="section section--white">
       <div className="container">
@@ -33,13 +37,29 @@ export function AboutSection() {
           description="ilajsathi.com is being built to make healthcare discovery more transparent, reliable, and accessible for everyone."
         />
 
-        <div className="pillars-grid">
-          {PILLARS.map((pillar) => (
-            <article key={pillar.title} className="pillar-card">
-              <h3>{pillar.title}</h3>
-              <p>{pillar.description}</p>
-            </article>
-          ))}
+        <div className="about-layout">
+          <div className="pillars-grid">
+            {PILLARS.map((pillar) => (
+              <article key={pillar.title} className="pillar-card">
+                <h3>{pillar.title}</h3>
+                <p>{pillar.description}</p>
+              </article>
+            ))}
+          </div>
+
+          {aboutImage && (
+            <figure className="about-media-card">
+              <HealthcareImage
+                src={aboutImage.src}
+                alt={aboutImage.alt}
+                className="about-media-frame"
+              />
+              <figcaption className="about-media-caption">
+                <strong>Transparent Care Planning</strong>
+                <span>Illustrative healthcare photograph</span>
+              </figcaption>
+            </figure>
+          )}
         </div>
       </div>
     </section>
