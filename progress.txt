@@ -161,6 +161,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Registration & Login Fix**: Diagnosed `500` errors on login/registration caused by `PrismaClient` querying unapplied `profilePhotoStorageKey` / `DoctorReview` (`P2022`/`P2021`) while `20261203_profile_photos_and_reviews` is awaiting approval; added `prismaErrors.ts` graceful fallbacks in `auth.service.ts`, `doctors.service.ts`, `appointments.service.ts`, and `reviews.service.ts`, structured local error logging in `app.ts`, and complete client/field-level validation feedback in `RegisterDoctorPage.tsx` and `RegisterPatientPage.tsx`.
 - **Verification**: `36/36` backend tests passing (`features.test.ts` + existing suites), backend & frontend `typecheck` and `build` clean.
 
+### Phase 10B: Profile Photos & Reviews Migration Preflight (Complete; Migration Not Yet Applied)
+- Reviewed `backend/prisma/schema.prisma`, `backend/prisma/migrations/migration_lock.toml` (`provider = "mysql"`), and `backend/prisma/migrations/20261203_profile_photos_and_reviews/migration.sql` (adds nullable `profilePhotoStorageKey`/`profilePhotoMimeType` + unique indexes on `PatientProfile` & `DoctorProfile`, creates `DoctorReview` with unique `appointmentId` and `ON DELETE RESTRICT` FKs; zero `DROP`/`DELETE`/`TRUNCATE` statements; MySQL 8.0.44 compatible).
+- Read-only DB preflight against `ilazsathi_db` (MySQL `8.0.44`): confirmed all 14 existing tables are intact, `profilePhotoStorageKey`/`profilePhotoMimeType` and `DoctorReview` do not yet exist, `20261129_init` and `20261130_email_and_notifications` are applied, and `20261203_profile_photos_and_reviews` is pending.
+- Verified `P2021`/`P2022` fallbacks in `auth.service.ts`, `doctors.service.ts`, `appointments.service.ts`, and `reviews.service.ts` re-throw all unrelated DB errors and become transparent once the migration is applied.
+- Validated `prisma format`, `prisma validate`, `prisma generate`, `npm run db:check`, `npm test` (`36/36`), and backend/frontend `typecheck` & `build`.
+
 ---
 
 ## Current Project Status
