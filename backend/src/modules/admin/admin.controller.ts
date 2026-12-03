@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import type { AdminVerificationService } from './admin.service.js';
@@ -47,6 +48,12 @@ export class AdminVerificationController {
       const doctorId = String(req.params.id || '');
       const documentId = String(req.params.documentId || '');
       const file = await this.adminService.getDoctorDocumentForDownload(doctorId, documentId);
+
+      try {
+        await fs.access(file.filePath);
+      } catch {
+        throw new AppError(404, 'Document file not found on storage', 'FILE_NOT_FOUND');
+      }
 
       res.setHeader('Content-Type', file.mimeType);
       res.setHeader('Content-Disposition', `attachment; filename="${file.originalFilename}"`);

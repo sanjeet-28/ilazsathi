@@ -139,6 +139,8 @@ export class AuthService {
       this.config.jwt,
     );
 
+    void this.requestEmailVerification(user.email).catch(() => {});
+
     return { user, accessToken, refreshToken: rawRefreshToken };
   }
 
@@ -268,6 +270,8 @@ export class AuthService {
       { userId: user.id, sessionId: session.id, role: user.role },
       this.config.jwt,
     );
+
+    void this.requestEmailVerification(user.email).catch(() => {});
 
     return {
       user,

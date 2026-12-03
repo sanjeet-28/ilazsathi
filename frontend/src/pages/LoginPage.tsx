@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { getDashboardPathForRole } from '../types/auth';
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +29,16 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       const user = await login({ email: trimmedEmail, password });
-      navigate(getDashboardPathForRole(user.role), { replace: true });
+      const requestedFrom = (location.state as { from?: string } | null)?.from;
+      const isSafePath =
+        typeof requestedFrom === 'string' &&
+        requestedFrom.startsWith('/') &&
+        !requestedFrom.startsWith('//');
+      const target =
+        isSafePath && user.role === 'PATIENT'
+          ? requestedFrom
+          : getDashboardPathForRole(user.role);
+      navigate(target, { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.message);

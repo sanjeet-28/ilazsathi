@@ -261,6 +261,11 @@ export function DoctorProfilePage() {
                     <p className="field-hint">
                       Only patient accounts can request appointments.
                     </p>
+                  ) : !user.emailVerifiedAt ? (
+                    <div className="form-feedback form-feedback--error" role="alert">
+                      Please verify your email address before booking an appointment.{' '}
+                      <Link to="/verify-email">Verify Email</Link>
+                    </div>
                   ) : (
                     <button
                       type="submit"

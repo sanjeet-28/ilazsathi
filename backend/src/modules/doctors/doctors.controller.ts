@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import { safeUnlink } from '../../utils/documentStorage.js';
@@ -195,6 +196,12 @@ export class DoctorsController {
         req.auth.userId,
         documentId,
       );
+
+      try {
+        await fs.access(file.filePath);
+      } catch {
+        throw new AppError(404, 'Document file not found on storage', 'FILE_NOT_FOUND');
+      }
 
       res.setHeader('Content-Type', file.mimeType);
       res.setHeader('Content-Disposition', `attachment; filename="${file.originalFilename}"`);
