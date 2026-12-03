@@ -110,6 +110,37 @@ test('patient and doctor registration validation normalizes email and strips rol
   });
   assert.equal(weakPass.success, false);
 
+  // Unicode 4-char password (>4 UTF-8 bytes, still 4 characters) must be rejected
+  const fourUnicodePass = registerPatientSchema.safeParse({
+    email: 'patient@example.com',
+    password: '😀😀😀😀',
+    fullName: 'Test Patient',
+    phone: '9876543210',
+  });
+  assert.equal(fourUnicodePass.success, false);
+
+  // 5-character passwords with varied combinations, no trimming, and >128 chars are accepted
+  for (const acceptedPassword of [
+    'abcde',
+    '12345',
+    'ABCDE',
+    '@@@@@',
+    '😀😀😀😀😀',
+    '  a  ',
+    'x'.repeat(200),
+  ]) {
+    const res = registerPatientSchema.safeParse({
+      email: 'patient@example.com',
+      password: acceptedPassword,
+      fullName: 'Test Patient',
+      phone: '9876543210',
+    });
+    assert.equal(res.success, true, `Expected password "${acceptedPassword}" to pass`);
+    if (res.success) {
+      assert.equal(res.data.password, acceptedPassword);
+    }
+  }
+
   const validDoctor = registerDoctorSchema.parse({
     email: '  Doc@Example.COM ',
     password: 'Password1',

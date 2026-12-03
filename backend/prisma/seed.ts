@@ -25,15 +25,8 @@ async function seed(): Promise<void> {
     throw new Error('Placeholder ADMIN credentials detected in backend/.env. Aborting.');
   }
 
-  if (
-    rawPassword.length < 12 ||
-    !/[A-Z]/.test(rawPassword) ||
-    !/[a-z]/.test(rawPassword) ||
-    !/[0-9]/.test(rawPassword)
-  ) {
-    throw new Error(
-      'ADMIN_PASSWORD must be at least 12 characters and include uppercase, lowercase, and numeric characters.',
-    );
+  if (Array.from(rawPassword).length < 5) {
+    throw new Error('ADMIN_PASSWORD must contain at least 5 characters.');
   }
 
   const existingByEmail = await prisma.user.findUnique({

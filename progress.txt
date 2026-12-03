@@ -167,6 +167,9 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Verified `P2021`/`P2022` fallbacks in `auth.service.ts`, `doctors.service.ts`, `appointments.service.ts`, and `reviews.service.ts` re-throw all unrelated DB errors and become transparent once the migration is applied.
 - Validated `prisma format`, `prisma validate`, `prisma generate`, `npm run db:check`, `npm test` (`36/36`), and backend/frontend `typecheck` & `build`.
 
+### Password Policy Simplification (Complete)
+- Updated password policy across backend (`auth.validators.ts`, `prisma/seed.ts`), frontend (`passwordValidation.ts`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `ResetPasswordPage.tsx`), and tests (`auth.test.ts`): minimum 5 Unicode characters (`Array.from(val).length >= 5`), no complexity rules, no arbitrary max length, no trimming/mutation, and no complexity rejection on login.
+
 ---
 
 ## Current Project Status

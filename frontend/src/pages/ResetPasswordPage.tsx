@@ -5,6 +5,10 @@ import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { ApiClientError } from '../services/apiClient';
 import { resetPasswordRequest } from '../services/authService';
+import {
+  hasMinPasswordLength,
+  PASSWORD_MIN_LENGTH_MESSAGE,
+} from '../utils/passwordValidation';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -26,15 +30,8 @@ export function ResetPasswordPage() {
       return;
     }
 
-    if (
-      newPassword.length < 8 ||
-      !/[A-Z]/.test(newPassword) ||
-      !/[a-z]/.test(newPassword) ||
-      !/[0-9]/.test(newPassword)
-    ) {
-      setErrorMessage(
-        'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
-      );
+    if (!hasMinPasswordLength(newPassword)) {
+      setErrorMessage(PASSWORD_MIN_LENGTH_MESSAGE);
       return;
     }
 
@@ -90,7 +87,7 @@ export function ResetPasswordPage() {
                 <PasswordField
                   id="reset-password"
                   autoComplete="new-password"
-                  placeholder="Min 8 chars, upper, lower & number"
+                  placeholder="At least 5 characters"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required

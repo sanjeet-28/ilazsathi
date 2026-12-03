@@ -9,6 +9,10 @@ import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import { getDashboardPathForRole, type SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
+import {
+  hasMinPasswordLength,
+  PASSWORD_MIN_LENGTH_MESSAGE,
+} from '../utils/passwordValidation';
 
 export function RegisterDoctorPage() {
   const { registerDoctor } = useAuth();
@@ -90,15 +94,8 @@ export function RegisterDoctorPage() {
       return;
     }
 
-    if (
-      password.length < 8 ||
-      !/[A-Z]/.test(password) ||
-      !/[a-z]/.test(password) ||
-      !/[0-9]/.test(password)
-    ) {
-      setErrorMessage(
-        'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
-      );
+    if (!hasMinPasswordLength(password)) {
+      setErrorMessage(PASSWORD_MIN_LENGTH_MESSAGE);
       return;
     }
 
@@ -243,7 +240,7 @@ export function RegisterDoctorPage() {
                   <PasswordField
                     id="doc-password"
                     autoComplete="new-password"
-                    placeholder="Min 8 chars, upper, lower & number"
+                    placeholder="At least 5 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

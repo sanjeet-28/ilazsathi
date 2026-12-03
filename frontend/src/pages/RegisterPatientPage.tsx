@@ -7,6 +7,10 @@ import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { getDashboardPathForRole } from '../types/auth';
+import {
+  hasMinPasswordLength,
+  PASSWORD_MIN_LENGTH_MESSAGE,
+} from '../utils/passwordValidation';
 
 export function RegisterPatientPage() {
   const { registerPatient } = useAuth();
@@ -42,15 +46,8 @@ export function RegisterPatientPage() {
       return;
     }
 
-    if (
-      password.length < 8 ||
-      !/[A-Z]/.test(password) ||
-      !/[a-z]/.test(password) ||
-      !/[0-9]/.test(password)
-    ) {
-      setErrorMessage(
-        'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
-      );
+    if (!hasMinPasswordLength(password)) {
+      setErrorMessage(PASSWORD_MIN_LENGTH_MESSAGE);
       return;
     }
 
@@ -159,7 +156,7 @@ export function RegisterPatientPage() {
                 <PasswordField
                   id="patient-password"
                   autoComplete="new-password"
-                  placeholder="Min 8 chars, upper, lower & number"
+                  placeholder="At least 5 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
