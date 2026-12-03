@@ -148,12 +148,16 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Integrated all seven healthcare images contextually across `PatientFamilySection.tsx`, `CommunityHealthcareSection.tsx`, `AboutSection.tsx`, `SpecialitiesSection.tsx`, `DoctorsSearchPage.tsx`, and the keyboard-accessible `HealthcareGallerySection.tsx` carousel without associating them with real doctor listings or patient testimonials.
 - Verified `frontend` `npm run typecheck` and `npm run build` bundled all 7 images into `dist/assets/`.
 
+### Responsive Content Width Expansion (Complete)
+- Updated `.container` in `frontend/src/App.css` to `width: 94%; max-width: 1760px; padding: 0;` (3% side spacing on large viewports such as `1911px` and `1440px`), `padding: 0 32px` at `<=1024px` (tablet), and `padding: 0 16px` at `<=560px` (mobile), with `overflow-x: clip` on `html`/`body`.
+- Widened `.hero-search-bar` (`max-width: 780px`), `.hero-banner-frame` (`max-width: 580px`), and `.gallery-carousel` (`max-width: 1200px`) while keeping forms, modals, and prose blocks at readable widths.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0–10, UI Redesign, and Dynamic Healthcare Image Library complete (`29/29` backend tests passing, clean frontend and backend builds).
+- Phase 0–10, UI Redesign, Dynamic Healthcare Image Library, and Responsive Content Width Expansion complete (`29/29` backend tests passing, clean frontend and backend builds).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)
