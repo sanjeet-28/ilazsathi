@@ -100,9 +100,6 @@ export async function registerPatientRequest(
   if (profilePhoto) {
     const formData = new FormData();
     formData.append('email', jsonPayload.email);
-    if (jsonPayload.phone) {
-      formData.append('phone', jsonPayload.phone);
-    }
     formData.append('fullName', jsonPayload.fullName);
     formData.append('phone', jsonPayload.phone);
     formData.append('profilePhoto', profilePhoto);
