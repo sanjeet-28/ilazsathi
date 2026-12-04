@@ -5,7 +5,6 @@ import { Header } from '../components/Header';
 import { HealthcareImage } from '../components/HealthcareImage';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
 import { RatingSummaryBadge } from '../components/StarRatingInput';
-import { TempLocationDiagnostic } from '../components/TempLocationDiagnostic';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { getHealthcareImageByCategory } from '../lib/healthcareImages';
 import { ApiClientError } from '../services/apiClient';
@@ -431,8 +430,6 @@ export function DoctorsSearchPage() {
                   {locationError}
                 </div>
               )}
-
-              <TempLocationDiagnostic />
 
               <div className="search-grid search-grid--filters">
                 <div className="field-group">
