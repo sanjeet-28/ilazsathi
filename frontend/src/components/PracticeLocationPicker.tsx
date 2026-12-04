@@ -138,7 +138,8 @@ export function PracticeLocationPicker({
         <div className="practice-coords-status">
           <div className="practice-coords-row">
             <span className="status-pill">
-              Practice coordinates ready ({practiceLatitude.toFixed(4)}, {practiceLongitude.toFixed(4)})
+              Practice coordinates ready ({Number(practiceLatitude).toFixed(4)},{' '}
+              {Number(practiceLongitude).toFixed(4)})
             </span>
             <button
               type="button"

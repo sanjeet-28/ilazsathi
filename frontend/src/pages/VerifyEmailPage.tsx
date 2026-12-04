@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
@@ -86,7 +86,6 @@ export function VerifyEmailPage() {
   const [cooldownSeconds, setCooldownSeconds] = useState(
     routeState?.registered && routeState?.verificationEmailSent ? RESEND_COOLDOWN_SECONDS : 0,
   );
-  const inspectedTokenRef = useRef<string | null>(null);
 
   // Clear any token from the browser address bar immediately after reading it
   useEffect(() => {
@@ -105,8 +104,6 @@ export function VerifyEmailPage() {
 
   useEffect(() => {
     if (!token) return;
-    if (inspectedTokenRef.current === token) return;
-    inspectedTokenRef.current = token;
 
     let active = true;
     setStatus('loading_review');

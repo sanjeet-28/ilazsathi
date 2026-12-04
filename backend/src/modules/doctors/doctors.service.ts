@@ -792,7 +792,7 @@ export class DoctorsService {
       existing.verificationStatus === 'APPROVED' && credentialsChanged;
 
     try {
-      return await this.db.$transaction(async (tx) => {
+      const updated = await this.db.$transaction(async (tx) => {
         if (uniqueSpecIds) {
           await tx.doctorSpecialization.deleteMany({
             where: { doctorId: existing.id },
@@ -846,6 +846,23 @@ export class DoctorsService {
           select: DOCTOR_PROFILE_SELECT,
         });
       });
+
+      const { profilePhotoStorageKey, user, practiceLatitude, practiceLongitude, ...rest } =
+        updated;
+      return {
+        ...rest,
+        practiceLatitude:
+          practiceLatitude !== null && practiceLatitude !== undefined
+            ? Number(practiceLatitude)
+            : null,
+        practiceLongitude:
+          practiceLongitude !== null && practiceLongitude !== undefined
+            ? Number(practiceLongitude)
+            : null,
+        isVerified:
+          updated.verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE',
+        hasProfilePhoto: Boolean(profilePhotoStorageKey),
+      };
     } catch (err) {
       if (isPrismaUniqueError(err)) {
         throw new AppError(

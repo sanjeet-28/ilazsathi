@@ -900,3 +900,53 @@ test('registration with optional profile photo succeeds both when migration is a
     }
   }
 });
+
+test('DoctorsService.updateMyProfile converts practice coordinates to numbers and strips internal storage keys', async () => {
+  const mockDecimal = (val: string) => ({
+    toString: () => val,
+    valueOf: () => Number(val),
+  });
+
+  const mockDb = {
+    doctorProfile: {
+      findUnique: async () => ({
+        id: 'doc-1',
+        userId: 'user-1',
+        verificationStatus: 'APPROVED',
+        qualification: 'MBBS',
+        registrationNumber: 'REG-1',
+        registrationCouncil: 'MCI',
+        specializations: [{ specializationId: 'spec-1' }],
+      }),
+    },
+    $transaction: async <T>(fn: (tx: unknown) => Promise<T>) =>
+      fn({
+        doctorProfile: {
+          update: async () => ({
+            id: 'doc-1',
+            fullName: 'Dr. Test',
+            verificationStatus: 'APPROVED',
+            profilePhotoStorageKey: 'photos/internal-secret.png',
+            user: { accountStatus: 'ACTIVE' },
+            practiceLatitude: mockDecimal('28.6320000'),
+            practiceLongitude: mockDecimal('77.2170000'),
+          }),
+        },
+      }),
+  };
+
+  const service = new DoctorsService(mockDb as never);
+  const result = await service.updateMyProfile('user-1', {
+    practiceLatitude: 28.632,
+    practiceLongitude: 77.217,
+  });
+
+  assert.equal(typeof result.practiceLatitude, 'number');
+  assert.equal(typeof result.practiceLongitude, 'number');
+  assert.equal(result.practiceLatitude, 28.632);
+  assert.equal(result.practiceLongitude, 77.217);
+  assert.equal(result.isVerified, true);
+  assert.equal(result.hasProfilePhoto, true);
+  assert.equal('profilePhotoStorageKey' in result, false);
+  assert.equal('user' in result, false);
+});
