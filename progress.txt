@@ -221,6 +221,11 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Frontend Registration & Verification (`RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `VerifyEmailPage.tsx`, `authService.ts`, `AuthContext.tsx`, `types/auth.ts`)**: Removed initial password fields from registration forms; updated `/verify-email` to read `#token=` (or legacy `?token=`), clear the token from the address bar immediately, display pending details + password creation + cancel option, handle waiting/review/success/cancelled/expired/used states, and show a Sign In button on completion.
 - **Verification**: `49/49` backend tests (including `pendingRegistration.test.ts`), `2/2` frontend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Email & Phone Pre-Registration Checks (Complete)
+- **Backend Pre-Check (`POST /api/v1/auth/registration/check`)**: Added `registrationCheckSchema` (normalizing email + Indian `+91` 10-digit mobile numbers), `registrationCheckRateLimiter` (15 req / 15 min per IP), and `checkRegistrationAvailability()` returning clear states (`AVAILABLE`, `EMAIL_EXISTS_VERIFIED`, `EMAIL_EXISTS_UNVERIFIED`, `PENDING_REGISTRATION`, `PHONE_IN_USE`) without leaking names, IDs, or profiles. Rechecks email and phone availability on final `registerPatient`/`registerDoctor` submission; removed `"If this email is eligible"` wording.
+- **Frontend Pre-Check Step (`RegistrationPreCheckStep.tsx`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `App.css`)**: Displays **Create Your ilajsathi.com Account** with Email and `+91` Mobile Number before showing the full registration form, provides Sign In / Forgot Password / Resend Verification actions with 60s cooldowns, carries checked email and phone into Step 2 without re-asking, and clearly notes phone lookup does not perform SMS OTP verification.
+- **Verification**: `50/50` backend tests, `2/2` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

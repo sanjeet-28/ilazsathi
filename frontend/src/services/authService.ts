@@ -53,6 +53,38 @@ interface SpecializationsResponse {
   };
 }
 
+export type RegistrationCheckStatus =
+  | 'AVAILABLE'
+  | 'EMAIL_EXISTS_VERIFIED'
+  | 'EMAIL_EXISTS_UNVERIFIED'
+  | 'PENDING_REGISTRATION'
+  | 'PHONE_IN_USE';
+
+export interface RegistrationCheckResultDto {
+  available: boolean;
+  status: RegistrationCheckStatus;
+  message: string;
+  normalizedEmail: string;
+  normalizedPhone: string;
+}
+
+export async function checkRegistrationAvailabilityRequest(payload: {
+  email: string;
+  phone: string;
+}): Promise<RegistrationCheckResultDto> {
+  const res = await apiFetch<{
+    success: boolean;
+    message: string;
+    data: RegistrationCheckResultDto;
+  }>('/auth/registration/check', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    skipAuth: true,
+    skipRetry: true,
+  });
+  return res.data;
+}
+
 export interface RegistrationOutcome {
   requiresEmailVerification: true;
   verificationEmailSent: boolean;
@@ -68,6 +100,9 @@ export async function registerPatientRequest(
   if (profilePhoto) {
     const formData = new FormData();
     formData.append('email', jsonPayload.email);
+    if (jsonPayload.phone) {
+      formData.append('phone', jsonPayload.phone);
+    }
     formData.append('fullName', jsonPayload.fullName);
     formData.append('phone', jsonPayload.phone);
     formData.append('profilePhoto', profilePhoto);
@@ -98,6 +133,9 @@ export async function registerDoctorRequest(
   if (profilePhoto) {
     const formData = new FormData();
     formData.append('email', jsonPayload.email);
+    if (jsonPayload.phone) {
+      formData.append('phone', jsonPayload.phone);
+    }
     formData.append('fullName', jsonPayload.fullName);
     formData.append('qualification', jsonPayload.qualification);
     formData.append('registrationNumber', jsonPayload.registrationNumber);

@@ -190,6 +190,18 @@ export const registerRateLimiter = rateLimit({
   },
 });
 
+export const registrationCheckRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many availability checks. Please wait a few minutes and try again.',
+    code: 'RATE_LIMITED',
+  },
+});
+
 export const refreshRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,

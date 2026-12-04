@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
+import { RegistrationPreCheckStep } from '../components/RegistrationPreCheckStep';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 
@@ -10,6 +11,7 @@ export function RegisterPatientPage() {
   const { registerPatient } = useAuth();
   const navigate = useNavigate();
 
+  const [preCheckPassed, setPreCheckPassed] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -28,30 +30,19 @@ export function RegisterPatientPage() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
-    }
-
-    if (!/^[0-9+\-\s]{7,20}$/.test(phone.trim())) {
-      setErrorMessage('Please enter a valid phone number (7–20 digits).');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      const trimmedEmail = email.trim().toLowerCase();
       const outcome = await registerPatient({
         fullName: fullName.trim(),
-        email: trimmedEmail,
-        phone: phone.trim(),
+        email,
+        phone,
         profilePhoto,
       });
-      navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`, {
+      navigate(`/verify-email?email=${encodeURIComponent(email)}`, {
         replace: true,
         state: {
           registered: true,
-          email: trimmedEmail,
+          email,
           role: 'PATIENT',
           verificationEmailSent: outcome.verificationEmailSent,
           message: outcome.message,
@@ -81,86 +72,94 @@ export function RegisterPatientPage() {
       <main className="auth-main">
         <div className="container">
           <div className="auth-card">
-            <div className="auth-card-header">
-              <p className="section-eyebrow">Patient Registration</p>
-              <h1>Create a Patient Account</h1>
-              <p>Register to manage your profile and upcoming doctor appointments.</p>
-            </div>
-
-            {errorMessage && (
-              <div className="form-feedback form-feedback--error" role="alert">
-                {errorMessage}
-              </div>
-            )}
-
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
-              <div className="field-group">
-                <label htmlFor="patient-fullName">Full Name</label>
-                <input
-                  id="patient-fullName"
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Enter your full name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                />
-                {fieldErrors.fullName?.[0] && (
-                  <span className="field-error">{fieldErrors.fullName[0]}</span>
-                )}
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="patient-email">Email Address</label>
-                <input
-                  id="patient-email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-                {fieldErrors.email?.[0] && (
-                  <span className="field-error">{fieldErrors.email[0]}</span>
-                )}
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="patient-phone">Phone Number</label>
-                <input
-                  id="patient-phone"
-                  type="tel"
-                  autoComplete="tel"
-                  placeholder="+91 9876543210"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  required
-                />
-                {fieldErrors.phone?.[0] && (
-                  <span className="field-error">{fieldErrors.phone[0]}</span>
-                )}
-              </div>
-
-              <div className="form-feedback form-feedback--info" role="note">
-                No password is needed yet. After you submit, we will send a verification link to
-                your email so the email owner can confirm these details and create their password.
-              </div>
-
-              <ProfilePhotoPicker
-                id="patient-profile-photo"
-                selectedFile={profilePhoto}
-                onChange={setProfilePhoto}
+            {!preCheckPassed ? (
+              <RegistrationPreCheckStep
+                roleLabel="Patient"
+                initialEmail={email}
+                initialPhoneDigits={phone.replace(/^\+91/, '')}
+                onAvailable={(normalizedEmail, normalizedPhone) => {
+                  setEmail(normalizedEmail);
+                  setPhone(normalizedPhone);
+                  setPreCheckPassed(true);
+                  setErrorMessage('');
+                  setFieldErrors({});
+                }}
               />
+            ) : (
+              <>
+                <div className="auth-card-header">
+                  <p className="section-eyebrow">Patient Registration — Step 2</p>
+                  <h1>Complete Your Patient Details</h1>
+                  <p>
+                    Your email and phone number are available. Continue with registration.
+                  </p>
+                </div>
 
-              <button
-                type="submit"
-                className="btn btn-primary btn-block"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Sending verification link...' : 'Continue to Email Verification'}
-              </button>
-            </form>
+                <div className="precheck-carried-bar">
+                  <div>
+                    <p>
+                      <strong>Email:</strong> {email}
+                    </p>
+                    <p>
+                      <strong>Mobile:</strong> {phone}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-link-clear"
+                    onClick={() => {
+                      setPreCheckPassed(false);
+                      setErrorMessage('');
+                    }}
+                  >
+                    Change email or phone
+                  </button>
+                </div>
+
+                {errorMessage && (
+                  <div className="form-feedback form-feedback--error" role="alert">
+                    {errorMessage}
+                  </div>
+                )}
+
+                <form className="auth-form" onSubmit={handleSubmit} noValidate>
+                  <div className="field-group">
+                    <label htmlFor="patient-fullName">Full Name</label>
+                    <input
+                      id="patient-fullName"
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Enter your full name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      required
+                    />
+                    {fieldErrors.fullName?.[0] && (
+                      <span className="field-error">{fieldErrors.fullName[0]}</span>
+                    )}
+                  </div>
+
+                  <div className="form-feedback form-feedback--info" role="note">
+                    No password is needed yet. After you submit, we will send a verification link
+                    to your email so you can confirm these details and create your password.
+                  </div>
+
+                  <ProfilePhotoPicker
+                    id="patient-profile-photo"
+                    selectedFile={profilePhoto}
+                    onChange={setProfilePhoto}
+                  />
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-block"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? 'Sending verification link...' : 'Continue to Email Verification'}
+                  </button>
+                </form>
+              </>
+            )}
 
             <div className="auth-footer-links">
               <p>

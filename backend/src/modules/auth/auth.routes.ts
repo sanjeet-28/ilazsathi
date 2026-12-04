@@ -5,6 +5,7 @@ import {
   loginRateLimiter,
   refreshRateLimiter,
   registerRateLimiter,
+  registrationCheckRateLimiter,
 } from '../../middlewares/auth.js';
 import {
   optionalProfilePhotoUpload,
@@ -48,6 +49,11 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   });
   const verifyCsrfOrigin = createCsrfOriginCheck(config.frontendUrl);
 
+  router.post(
+    '/registration/check',
+    registrationCheckRateLimiter,
+    controller.checkRegistrationAvailability,
+  );
   router.post(
     '/register/patient',
     registerRateLimiter,

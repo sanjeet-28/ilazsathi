@@ -15,6 +15,7 @@ import {
   pendingTokenSchema,
   registerDoctorSchema,
   registerPatientSchema,
+  registrationCheckSchema,
   resetPasswordSchema,
   verifyEmailConfirmSchema,
 } from './auth.validators.js';
@@ -53,6 +54,30 @@ export class AuthController {
     private readonly isProduction: boolean,
     private readonly refreshTokenTtlDays: number,
   ) {}
+
+  checkRegistrationAvailability = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = registrationCheckSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+
+      const result = await this.authService.checkRegistrationAvailability(parsed.data);
+      res.status(200).json({
+        success: true,
+        message: result.message,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 
   registerPatient = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     let persistedPhoto: ProfilePhotoMeta | undefined;

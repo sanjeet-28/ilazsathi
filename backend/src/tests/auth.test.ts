@@ -187,7 +187,7 @@ test('public admin registration endpoint does not exist', async () => {
   }
 });
 
-test('duplicate email handling returns generic outcome without leaking details', async () => {
+test('duplicate email handling on final submission returns generic 409 conflict without leaking details', async () => {
   const fakeDb = {
     user: {
       findUnique: async () => ({ id: 'existing-id' }),
@@ -195,16 +195,21 @@ test('duplicate email handling returns generic outcome without leaking details',
   } as unknown as DbMock;
 
   const service = new AuthService({ jwt: TEST_JWT_CONFIG, refreshTokenTtlDays: 7 }, fakeDb);
-  const result = await service.registerPatient(
-    {
-      email: 'dup@example.com',
-      fullName: 'Test User',
-      phone: '9876543210',
-    },
-    {},
+  await assert.rejects(
+    () =>
+      service.registerPatient(
+        {
+          email: 'dup@example.com',
+          fullName: 'Test User',
+          phone: '+919876543210',
+        },
+        {},
+      ),
+    (err: unknown) =>
+      err instanceof AppError &&
+      err.statusCode === 409 &&
+      err.code === 'REGISTRATION_CONFLICT',
   );
-  assert.equal(result.requiresEmailVerification, true);
-  assert.equal(result.verificationEmailSent, false);
 });
 
 test('invalid login and suspended account login are handled securely', async () => {

@@ -61,6 +61,7 @@ export interface RegisterPatientPayload {
 
 export interface RegisterDoctorPayload {
   email: string;
+  phone?: string;
   fullName: string;
   qualification: string;
   registrationNumber: string;

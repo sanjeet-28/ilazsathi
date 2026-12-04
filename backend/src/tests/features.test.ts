@@ -658,17 +658,17 @@ test('auth route-controller-service regression: patient registration, doctor reg
     });
     assert.equal(patRes.status, 201);
 
-    // 2. Duplicate email returns generic 201 outcome (prevents email enumeration)
+    // 2. Duplicate email on final submission returns 409 without leaking account details
     const dupRes = await fetch(`http://127.0.0.1:${port}/register/patient`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'existing@example.com',
         fullName: 'Dup Patient',
-        phone: '9876543210',
+        phone: '+919876543210',
       }),
     });
-    assert.equal(dupRes.status, 201);
+    assert.equal(dupRes.status, 409);
 
     // 3. Invalid doctor fields return 400 with field-level details
     const badDocRes = await fetch(`http://127.0.0.1:${port}/register/doctor`, {

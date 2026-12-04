@@ -15,17 +15,47 @@ const passwordSchema = z
     'Password must contain at least 5 characters',
   );
 
+export function extractIndianMobileDigits(raw: string): string | null {
+  const cleaned = raw.replace(/[\s\-()]/g, '');
+  let digits = cleaned;
+  if (digits.startsWith('+91')) {
+    digits = digits.slice(3);
+  } else if (digits.startsWith('91') && digits.length === 12) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0') && digits.length === 11) {
+    digits = digits.slice(1);
+  }
+  return /^\d{10}$/.test(digits) ? digits : null;
+}
+
+export function normalizeIndianMobile(raw: string): string {
+  const digits = extractIndianMobileDigits(raw);
+  return digits ? `+91${digits}` : raw.trim();
+}
+
+const indianMobileSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => extractIndianMobileDigits(val) !== null,
+    'Enter a valid 10-digit Indian mobile number (+91)',
+  )
+  .transform((val) => normalizeIndianMobile(val));
+
+export const registrationCheckSchema = z.object({
+  email: emailSchema,
+  phone: indianMobileSchema,
+});
+
 export const registerPatientSchema = z.object({
   email: emailSchema,
   fullName: z.string().trim().min(2, 'Full name is required').max(150),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s]{7,20}$/, 'Invalid phone number format'),
+  phone: indianMobileSchema,
 });
 
 export const registerDoctorSchema = z.object({
   email: emailSchema,
+  phone: indianMobileSchema.optional(),
   fullName: z.string().trim().min(2, 'Full name is required').max(150),
   qualification: z.string().trim().min(2, 'Qualification is required').max(255),
   registrationNumber: z.string().trim().min(2, 'Registration number is required').max(100),
@@ -156,6 +186,7 @@ export const changePasswordSchema = z
     message: 'New password and confirmation do not match',
   });
 
+export type RegistrationCheckInput = z.infer<typeof registrationCheckSchema>;
 export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
 export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

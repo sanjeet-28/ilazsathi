@@ -13,6 +13,8 @@ import {
   type JwtConfig,
 } from '../../utils/tokens.js';
 import {
+  extractIndianMobileDigits,
+  normalizeIndianMobile,
   registerDoctorSchema,
   registerPatientSchema,
   type ChangePasswordInput,
@@ -20,6 +22,7 @@ import {
   type LoginInput,
   type RegisterDoctorInput,
   type RegisterPatientInput,
+  type RegistrationCheckInput,
   type ResetPasswordInput,
 } from './auth.validators.js';
 
@@ -69,8 +72,23 @@ export interface PendingRegistrationSummary {
   expiresAt: Date;
 }
 
-const GENERIC_PENDING_REGISTRATION_MESSAGE =
-  'If this email is eligible, a verification link has been sent. Please check your inbox to confirm your details and create a password.';
+export type RegistrationCheckStatus =
+  | 'AVAILABLE'
+  | 'EMAIL_EXISTS_VERIFIED'
+  | 'EMAIL_EXISTS_UNVERIFIED'
+  | 'PENDING_REGISTRATION'
+  | 'PHONE_IN_USE';
+
+export interface RegistrationCheckResult {
+  available: boolean;
+  status: RegistrationCheckStatus;
+  message: string;
+  normalizedEmail: string;
+  normalizedPhone: string;
+}
+
+const PENDING_REGISTRATION_SENT_MESSAGE =
+  'Verification link sent to your email. Please check your inbox to confirm your details and create a password.';
 const PENDING_REGISTRATION_TTL_MS = 24 * 60 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
@@ -148,6 +166,137 @@ export class AuthService {
     return true;
   }
 
+  private async isPhoneInUse(
+    normalizedPhone: string,
+    excludePendingEmail?: string,
+    now: Date = new Date(),
+  ): Promise<boolean> {
+    const digits = extractIndianMobileDigits(normalizedPhone);
+    const variants = [
+      normalizedPhone,
+      ...(digits ? [digits, `+91 ${digits}`, `0${digits}`] : []),
+    ];
+
+    if (typeof this.db.patientProfile?.findFirst === 'function') {
+      const existingPatientPhone = await this.db.patientProfile.findFirst({
+        where: { phone: { in: variants } },
+        select: { id: true },
+      });
+      if (existingPatientPhone) {
+        return true;
+      }
+    }
+
+    if (typeof this.db.pendingRegistration?.findMany === 'function') {
+      try {
+        const activePending = await this.db.pendingRegistration.findMany({
+          where: {
+            consumedAt: null,
+            expiresAt: { gt: now },
+          },
+          select: { email: true, payload: true },
+        });
+        for (const row of activePending) {
+          if (excludePendingEmail && row.email === excludePendingEmail) {
+            continue;
+          }
+          const payloadObj =
+            typeof row.payload === 'object' && row.payload !== null
+              ? (row.payload as Record<string, unknown>)
+              : {};
+          if (typeof payloadObj.phone === 'string') {
+            const pendingNormalized = normalizeIndianMobile(payloadObj.phone);
+            if (variants.includes(pendingNormalized) || variants.includes(payloadObj.phone)) {
+              return true;
+            }
+          }
+        }
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  async checkRegistrationAvailability(
+    input: RegistrationCheckInput,
+    now: Date = new Date(),
+  ): Promise<RegistrationCheckResult> {
+    const existingUser = await this.db.user.findUnique({
+      where: { email: input.email },
+      select: { id: true, emailVerifiedAt: true },
+    });
+
+    if (existingUser) {
+      if (existingUser.emailVerifiedAt !== null) {
+        return {
+          available: false,
+          status: 'EMAIL_EXISTS_VERIFIED',
+          message:
+            'This email is already registered and verified. Please sign in or use Forgot Password.',
+          normalizedEmail: input.email,
+          normalizedPhone: input.phone,
+        };
+      }
+      return {
+        available: false,
+        status: 'EMAIL_EXISTS_UNVERIFIED',
+        message: 'Your email verification is pending. Resend your verification email.',
+        normalizedEmail: input.email,
+        normalizedPhone: input.phone,
+      };
+    }
+
+    if (typeof this.db.pendingRegistration?.findUnique === 'function') {
+      try {
+        const existingPending = await this.db.pendingRegistration.findUnique({
+          where: { email: input.email },
+          select: { id: true, consumedAt: true, expiresAt: true },
+        });
+        if (
+          existingPending &&
+          existingPending.consumedAt === null &&
+          existingPending.expiresAt > now
+        ) {
+          return {
+            available: false,
+            status: 'PENDING_REGISTRATION',
+            message:
+              'You have already started registration with this email. Resend your verification link.',
+            normalizedEmail: input.email,
+            normalizedPhone: input.phone,
+          };
+        }
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+      }
+    }
+
+    const phoneTaken = await this.isPhoneInUse(input.phone, input.email, now);
+    if (phoneTaken) {
+      return {
+        available: false,
+        status: 'PHONE_IN_USE',
+        message: 'This phone number is already associated with an account.',
+        normalizedEmail: input.email,
+        normalizedPhone: input.phone,
+      };
+    }
+
+    return {
+      available: true,
+      status: 'AVAILABLE',
+      message: 'Your email and phone number are available. Continue with registration.',
+      normalizedEmail: input.email,
+      normalizedPhone: input.phone,
+    };
+  }
+
   async registerPatient(
     input: RegisterPatientInput,
     _meta: SessionMeta,
@@ -164,11 +313,23 @@ export class AuthService {
       if (photo) {
         await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
       }
-      return {
-        requiresEmailVerification: true,
-        verificationEmailSent: false,
-        message: GENERIC_PENDING_REGISTRATION_MESSAGE,
-      };
+      throw new AppError(
+        409,
+        'This email is already registered. Please sign in or verify your email.',
+        'REGISTRATION_CONFLICT',
+      );
+    }
+
+    const phoneTaken = await this.isPhoneInUse(input.phone, input.email, now);
+    if (phoneTaken) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
+      throw new AppError(
+        409,
+        'This phone number is already associated with an account.',
+        'PHONE_IN_USE',
+      );
     }
 
     const existingPending = await this.db.pendingRegistration.findUnique({
@@ -202,6 +363,7 @@ export class AuthService {
     const expiresAt = new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS);
     const payload = {
       email: input.email,
+      ...(input.phone ? { phone: input.phone } : {}),
       fullName: input.fullName,
       phone: input.phone,
     };
@@ -268,7 +430,7 @@ export class AuthService {
     return {
       requiresEmailVerification: true,
       verificationEmailSent,
-      message: GENERIC_PENDING_REGISTRATION_MESSAGE,
+      message: PENDING_REGISTRATION_SENT_MESSAGE,
     };
   }
 
@@ -288,11 +450,25 @@ export class AuthService {
       if (photo) {
         await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
       }
-      return {
-        requiresEmailVerification: true,
-        verificationEmailSent: false,
-        message: GENERIC_PENDING_REGISTRATION_MESSAGE,
-      };
+      throw new AppError(
+        409,
+        'This email is already registered. Please sign in or verify your email.',
+        'REGISTRATION_CONFLICT',
+      );
+    }
+
+    if (input.phone) {
+      const phoneTaken = await this.isPhoneInUse(input.phone, input.email, now);
+      if (phoneTaken) {
+        if (photo) {
+          await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+        }
+        throw new AppError(
+          409,
+          'This phone number is already associated with an account.',
+          'PHONE_IN_USE',
+        );
+      }
     }
 
     const existingReg = await this.db.doctorProfile.findUnique({
@@ -358,6 +534,7 @@ export class AuthService {
     const expiresAt = new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS);
     const payload = {
       email: input.email,
+      ...(input.phone ? { phone: input.phone } : {}),
       fullName: input.fullName,
       qualification: input.qualification,
       registrationNumber: input.registrationNumber,
@@ -440,7 +617,7 @@ export class AuthService {
     return {
       requiresEmailVerification: true,
       verificationEmailSent,
-      message: GENERIC_PENDING_REGISTRATION_MESSAGE,
+      message: PENDING_REGISTRATION_SENT_MESSAGE,
     };
   }
 

@@ -4,6 +4,7 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
+import { RegistrationPreCheckStep } from '../components/RegistrationPreCheckStep';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
@@ -18,8 +19,10 @@ export function RegisterDoctorPage() {
   const [specsLoading, setSpecsLoading] = useState(true);
   const [specsError, setSpecsError] = useState('');
 
+  const [preCheckPassed, setPreCheckPassed] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [qualification, setQualification] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [registrationCouncil, setRegistrationCouncil] = useState('');
@@ -144,6 +147,7 @@ export function RegisterDoctorPage() {
       const trimmedEmail = email.trim().toLowerCase();
       const outcome = await registerDoctor({
         email: trimmedEmail,
+        phone,
         fullName: fullName.trim(),
         qualification: qualification.trim(),
         registrationNumber: registrationNumber.trim(),
@@ -197,53 +201,74 @@ export function RegisterDoctorPage() {
       <main className="auth-main">
         <div className="container">
           <div className="auth-card auth-card--wide">
-            <div className="auth-card-header">
-              <p className="section-eyebrow">Doctor Onboarding</p>
-              <h1>Register as a Doctor</h1>
-              <p>
-                New doctor profiles start as <strong>PENDING</strong> and require administrator
-                verification before appearing in public search.
-              </p>
-            </div>
-
-            {errorMessage && (
-              <div className="form-feedback form-feedback--error" role="alert">
-                {errorMessage}
-              </div>
-            )}
-
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
-              <div className="form-grid-2">
-                <div className="field-group">
-                  <label htmlFor="doc-fullName">Full Name</label>
-                  <input
-                    id="doc-fullName"
-                    type="text"
-                    placeholder="Dr. Full Name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                  />
-                  {fieldErrors.fullName?.[0] && (
-                    <span className="field-error">{fieldErrors.fullName[0]}</span>
-                  )}
+            {!preCheckPassed ? (
+              <RegistrationPreCheckStep
+                roleLabel="Doctor"
+                initialEmail={email}
+                initialPhoneDigits={phone.replace(/^\+91/, '')}
+                onAvailable={(normalizedEmail, normalizedPhone) => {
+                  setEmail(normalizedEmail);
+                  setPhone(normalizedPhone);
+                  setPreCheckPassed(true);
+                  setErrorMessage('');
+                  setFieldErrors({});
+                }}
+              />
+            ) : (
+              <>
+                <div className="auth-card-header">
+                  <p className="section-eyebrow">Doctor Onboarding — Step 2</p>
+                  <h1>Register as a Doctor</h1>
+                  <p>
+                    Your email and phone number are available. New doctor profiles start as{' '}
+                    <strong>PENDING</strong> and require administrator verification before appearing
+                    in public search.
+                  </p>
                 </div>
 
-                <div className="field-group">
-                  <label htmlFor="doc-email">Email Address</label>
-                  <input
-                    id="doc-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="doctor@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                  {fieldErrors.email?.[0] && (
-                    <span className="field-error">{fieldErrors.email[0]}</span>
-                  )}
+                <div className="precheck-carried-bar">
+                  <div>
+                    <p>
+                      <strong>Email:</strong> {email}
+                    </p>
+                    <p>
+                      <strong>Mobile:</strong> {phone}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-link-clear"
+                    onClick={() => {
+                      setPreCheckPassed(false);
+                      setErrorMessage('');
+                    }}
+                  >
+                    Change email or phone
+                  </button>
                 </div>
+
+                {errorMessage && (
+                  <div className="form-feedback form-feedback--error" role="alert">
+                    {errorMessage}
+                  </div>
+                )}
+
+                <form className="auth-form" onSubmit={handleSubmit} noValidate>
+                  <div className="form-grid-2">
+                    <div className="field-group">
+                      <label htmlFor="doc-fullName">Full Name</label>
+                      <input
+                        id="doc-fullName"
+                        type="text"
+                        placeholder="Dr. Full Name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        required
+                      />
+                      {fieldErrors.fullName?.[0] && (
+                        <span className="field-error">{fieldErrors.fullName[0]}</span>
+                      )}
+                    </div>
 
                 <div className="field-group">
                   <label htmlFor="doc-qualification">Qualification</label>
@@ -468,6 +493,8 @@ export function RegisterDoctorPage() {
                 {isSubmitting ? 'Sending verification link...' : 'Continue to Email Verification'}
               </button>
             </form>
+              </>
+            )}
 
             <div className="auth-footer-links">
               <p>

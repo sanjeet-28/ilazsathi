@@ -320,3 +320,151 @@ test('existing unverified user accounts remain compatible with legacy verificati
   const loginRes = await service.login({ email: 'legacy@example.com', password: 'secret1' }, {});
   assert.equal(loginRes.user.email, 'legacy@example.com');
 });
+
+test('POST /api/v1/auth/registration/check handles all availability states, hides account details, and enforces rate limiting', async () => {
+  const { registrationCheckSchema } = await import('../modules/auth/auth.validators.js');
+  const now = new Date('2026-12-05T02:00:00.000Z');
+
+  // Validates and normalizes Indian mobile numbers
+  const parsed = registrationCheckSchema.parse({
+    email: '  NewUser@Example.COM ',
+    phone: '9876543210',
+  });
+  assert.equal(parsed.email, 'newuser@example.com');
+  assert.equal(parsed.phone, '+919876543210');
+
+  const mockDb = {
+    user: {
+      findUnique: async ({ where }: { where: { email: string } }) => {
+        if (where.email === 'verified@example.com') {
+          return { id: 'u-ver', emailVerifiedAt: now, fullName: 'Secret Name' };
+        }
+        if (where.email === 'unverified@example.com') {
+          return { id: 'u-unver', emailVerifiedAt: null, fullName: 'Secret Unverified' };
+        }
+        return null;
+      },
+    },
+    patientProfile: {
+      findFirst: async ({ where }: { where: { phone: { in: string[] } } }) => {
+        if (where.phone.in.includes('+919111122222')) {
+          return { id: 'pat-taken' };
+        }
+        return null;
+      },
+    },
+    pendingRegistration: {
+      findUnique: async ({ where }: { where: { email: string } }) => {
+        if (where.email === 'pending@example.com') {
+          return {
+            id: 'pend-1',
+            consumedAt: null,
+            expiresAt: new Date(now.getTime() + 60_000),
+          };
+        }
+        return null;
+      },
+      findMany: async () => [
+        {
+          email: 'pending@example.com',
+          payload: { fullName: 'Hidden Pending', phone: '+919222233333' },
+        },
+      ],
+    },
+  } as unknown as DbMock;
+
+  const service = new AuthService({ jwt: TEST_JWT_CONFIG, refreshTokenTtlDays: 7 }, mockDb);
+
+  // 1. Available
+  const avail = await service.checkRegistrationAvailability(
+    { email: 'fresh@example.com', phone: '+919876543210' },
+    now,
+  );
+  assert.equal(avail.available, true);
+  assert.equal(avail.status, 'AVAILABLE');
+  assert.equal(avail.message, 'Your email and phone number are available. Continue with registration.');
+
+  // 2. Email already registered and verified (no name/ID leaked)
+  const verifiedRes = await service.checkRegistrationAvailability(
+    { email: 'verified@example.com', phone: '+919876543210' },
+    now,
+  );
+  assert.equal(verifiedRes.available, false);
+  assert.equal(verifiedRes.status, 'EMAIL_EXISTS_VERIFIED');
+  assert.equal(
+    verifiedRes.message,
+    'This email is already registered and verified. Please sign in or use Forgot Password.',
+  );
+  assert.equal('fullName' in verifiedRes, false);
+  assert.equal('id' in verifiedRes, false);
+
+  // 3. Email exists but unverified
+  const unverifiedRes = await service.checkRegistrationAvailability(
+    { email: 'unverified@example.com', phone: '+919876543210' },
+    now,
+  );
+  assert.equal(unverifiedRes.available, false);
+  assert.equal(unverifiedRes.status, 'EMAIL_EXISTS_UNVERIFIED');
+  assert.equal(
+    unverifiedRes.message,
+    'Your email verification is pending. Resend your verification email.',
+  );
+
+  // 4. Pending registration
+  const pendingRes = await service.checkRegistrationAvailability(
+    { email: 'pending@example.com', phone: '+919876543210' },
+    now,
+  );
+  assert.equal(pendingRes.available, false);
+  assert.equal(pendingRes.status, 'PENDING_REGISTRATION');
+  assert.equal(
+    pendingRes.message,
+    'You have already started registration with this email. Resend your verification link.',
+  );
+
+  // 5. Phone already in use (existing patient or another pending registration)
+  const phoneTakenRes = await service.checkRegistrationAvailability(
+    { email: 'fresh@example.com', phone: '+919111122222' },
+    now,
+  );
+  assert.equal(phoneTakenRes.available, false);
+  assert.equal(phoneTakenRes.status, 'PHONE_IN_USE');
+  assert.equal(
+    phoneTakenRes.message,
+    'This phone number is already associated with an account.',
+  );
+
+  const phonePendingRes = await service.checkRegistrationAvailability(
+    { email: 'fresh@example.com', phone: '+919222233333' },
+    now,
+  );
+  assert.equal(phonePendingRes.available, false);
+  assert.equal(phonePendingRes.status, 'PHONE_IN_USE');
+
+  // 6. Rate limiting on HTTP endpoint
+  const app = createApp({ frontendUrl: 'http://localhost:5173', jwt: TEST_JWT_CONFIG });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+
+  try {
+    let sawRateLimited = false;
+    for (let i = 0; i < 16; i += 1) {
+      const r = await fetch(`http://127.0.0.1:${addr.port}/api/v1/auth/registration/check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'bad', phone: '123' }),
+      });
+      if (r.status === 429) {
+        sawRateLimited = true;
+        break;
+      }
+    }
+    assert.equal(sawRateLimited, true);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve())),
+    );
+  }
+});
