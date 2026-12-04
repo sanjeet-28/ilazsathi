@@ -15,15 +15,9 @@ const envSchema = z.object({
   JWT_AUDIENCE: z.string().min(1).default('ilajsathi-web'),
   JWT_ACCESS_EXPIRES_IN: z.string().min(1).default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
-  SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().int().positive().default(587),
-  SMTP_SECURE: z
-    .enum(['true', 'false'])
-    .optional()
-    .transform((v) => v === 'true'),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  EMAIL_REPLY_TO: z.string().optional(),
   APP_BASE_URL: z.string().url().default('http://localhost:5173'),
 });
 

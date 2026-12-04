@@ -1,5 +1,4 @@
 import {
-  ApiClientError,
   apiFetch,
   apiFetchBlobUrl,
   refreshAccessTokenSingleFlight,
@@ -23,6 +22,19 @@ interface AuthTokenResponse {
   };
 }
 
+interface RegistrationResponse {
+  success: boolean;
+  message?: string;
+  data: {
+    user: AuthUser;
+    requiresEmailVerification: true;
+    verificationEmailSent: boolean;
+    verificationStatus?: VerificationStatus;
+    photoUploadStatus?: 'SAVED' | 'PENDING_MIGRATION';
+    photoUploadMessage?: string;
+  };
+}
+
 interface MeResponse {
   success: boolean;
   data: {
@@ -39,24 +51,9 @@ interface SpecializationsResponse {
 
 export interface RegistrationOutcome {
   user: AuthUser;
+  requiresEmailVerification: true;
+  verificationEmailSent: boolean;
   photoNotice: string | null;
-}
-
-async function uploadOptionalPhotoAfterRegistration(photo?: File | null): Promise<string | null> {
-  if (!photo) {
-    return null;
-  }
-
-  try {
-    await updateMyProfilePhotoRequest(photo);
-    return null;
-  } catch (err) {
-    if (err instanceof ApiClientError && err.code === 'SCHEMA_MIGRATION_PENDING') {
-      return 'Your account was created successfully. Profile photo storage requires the pending database migration, so you can upload your selected photo later from your dashboard.';
-    }
-    const reason = err instanceof Error ? err.message : 'Photo upload failed.';
-    return `Your account was created successfully, but your selected profile photo could not be uploaded yet (${reason}). You can add it later from your dashboard.`;
-  }
 }
 
 export async function registerPatientRequest(
@@ -64,16 +61,31 @@ export async function registerPatientRequest(
 ): Promise<RegistrationOutcome> {
   const { profilePhoto, ...jsonPayload } = payload;
 
-  const res = await apiFetch<AuthTokenResponse>('/auth/register/patient', {
+  let body: BodyInit;
+  if (profilePhoto) {
+    const formData = new FormData();
+    formData.append('email', jsonPayload.email);
+    formData.append('password', jsonPayload.password);
+    formData.append('fullName', jsonPayload.fullName);
+    formData.append('phone', jsonPayload.phone);
+    formData.append('profilePhoto', profilePhoto);
+    body = formData;
+  } else {
+    body = JSON.stringify(jsonPayload);
+  }
+
+  const res = await apiFetch<RegistrationResponse>('/auth/register/patient', {
     method: 'POST',
-    body: JSON.stringify(jsonPayload),
+    body,
     skipAuth: true,
     skipRetry: true,
   });
-  setAccessToken(res.data.accessToken);
-  const photoNotice = await uploadOptionalPhotoAfterRegistration(profilePhoto);
-  const user = await fetchCurrentUserRequest();
-  return { user, photoNotice };
+  return {
+    user: res.data.user,
+    requiresEmailVerification: true,
+    verificationEmailSent: Boolean(res.data.verificationEmailSent),
+    photoNotice: res.data.photoUploadMessage ?? null,
+  };
 }
 
 export async function registerDoctorRequest(
@@ -81,16 +93,52 @@ export async function registerDoctorRequest(
 ): Promise<RegistrationOutcome> {
   const { profilePhoto, ...jsonPayload } = payload;
 
-  const res = await apiFetch<AuthTokenResponse>('/auth/register/doctor', {
+  let body: BodyInit;
+  if (profilePhoto) {
+    const formData = new FormData();
+    formData.append('email', jsonPayload.email);
+    formData.append('password', jsonPayload.password);
+    formData.append('fullName', jsonPayload.fullName);
+    formData.append('qualification', jsonPayload.qualification);
+    formData.append('registrationNumber', jsonPayload.registrationNumber);
+    formData.append('registrationCouncil', jsonPayload.registrationCouncil);
+    formData.append('experienceYears', String(jsonPayload.experienceYears));
+    formData.append('consultationDurationMin', String(jsonPayload.consultationDurationMin));
+    if (jsonPayload.consultationFee !== undefined) {
+      formData.append('consultationFee', String(jsonPayload.consultationFee));
+    }
+    if (jsonPayload.bio) {
+      formData.append('bio', jsonPayload.bio);
+    }
+    formData.append('city', jsonPayload.city);
+    formData.append('area', jsonPayload.area);
+    formData.append('pinCode', jsonPayload.pinCode);
+    if (
+      jsonPayload.practiceLatitude !== undefined &&
+      jsonPayload.practiceLongitude !== undefined
+    ) {
+      formData.append('practiceLatitude', String(jsonPayload.practiceLatitude));
+      formData.append('practiceLongitude', String(jsonPayload.practiceLongitude));
+    }
+    formData.append('specializationIds', JSON.stringify(jsonPayload.specializationIds));
+    formData.append('profilePhoto', profilePhoto);
+    body = formData;
+  } else {
+    body = JSON.stringify(jsonPayload);
+  }
+
+  const res = await apiFetch<RegistrationResponse>('/auth/register/doctor', {
     method: 'POST',
-    body: JSON.stringify(jsonPayload),
+    body,
     skipAuth: true,
     skipRetry: true,
   });
-  setAccessToken(res.data.accessToken);
-  const photoNotice = await uploadOptionalPhotoAfterRegistration(profilePhoto);
-  const user = await fetchCurrentUserRequest();
-  return { user, photoNotice };
+  return {
+    user: res.data.user,
+    requiresEmailVerification: true,
+    verificationEmailSent: Boolean(res.data.verificationEmailSent),
+    photoNotice: res.data.photoUploadMessage ?? null,
+  };
 }
 
 export async function fetchMyProfilePhotoUrlRequest(): Promise<string | null> {
@@ -217,6 +265,19 @@ export async function resetPasswordRequest(token: string, newPassword: string): 
     method: 'POST',
     body: JSON.stringify({ token, newPassword }),
     skipAuth: true,
+    skipRetry: true,
+  });
+  return res.message;
+}
+
+export async function changePasswordRequest(payload: {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>('/auth/password/change', {
+    method: 'POST',
+    body: JSON.stringify(payload),
     skipRetry: true,
   });
   return res.message;

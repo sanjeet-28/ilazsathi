@@ -1,6 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import type { UserRole, VerificationStatus } from '../../generated/prisma/enums.js';
-import type { EmailSender } from '../../services/email.service.js';
+import { renderBrandedEmailHtml, type EmailSender } from '../../services/email.service.js';
 import { safeUnlink } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
@@ -13,6 +13,7 @@ import {
   type JwtConfig,
 } from '../../utils/tokens.js';
 import type {
+  ChangePasswordInput,
   LoginInput,
   RegisterDoctorInput,
   RegisterPatientInput,
@@ -51,6 +52,15 @@ export interface AuthResult {
   photoUploadMessage?: string;
 }
 
+export interface RegistrationResult {
+  user: PublicUserDto;
+  requiresEmailVerification: true;
+  verificationEmailSent: boolean;
+  doctorVerificationStatus?: VerificationStatus;
+  photoUploadStatus?: 'SAVED' | 'PENDING_MIGRATION';
+  photoUploadMessage?: string;
+}
+
 // Constant-time dummy Argon2id hash used when login email does not exist.
 const DUMMY_ARGON2_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -68,9 +78,9 @@ export class AuthService {
 
   async registerPatient(
     input: RegisterPatientInput,
-    meta: SessionMeta,
+    _meta: SessionMeta,
     photo?: ProfilePhotoMeta,
-  ): Promise<AuthResult> {
+  ): Promise<RegistrationResult> {
     const existing = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
@@ -84,50 +94,29 @@ export class AuthService {
     }
 
     const passwordHash = await hashPassword(input.password);
-    const rawRefreshToken = generateRefreshToken();
-    const refreshTokenHash = hashRefreshToken(rawRefreshToken);
-    const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
     let user;
-    let session;
     try {
-      const created = await this.db.$transaction(async (tx) => {
-        const createdUser = await tx.user.create({
-          data: {
-            email: input.email,
-            passwordHash,
-            role: 'PATIENT',
-            accountStatus: 'ACTIVE',
-            patientProfile: {
-              create: {
-                fullName: input.fullName,
-                phone: input.phone,
-              },
+      user = await this.db.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          role: 'PATIENT',
+          accountStatus: 'ACTIVE',
+          patientProfile: {
+            create: {
+              fullName: input.fullName,
+              phone: input.phone,
             },
           },
-          select: {
-            id: true,
-            email: true,
-            role: true,
-            accountStatus: true,
-          },
-        });
-
-        const createdSession = await tx.authSession.create({
-          data: {
-            userId: createdUser.id,
-            refreshTokenHash,
-            expiresAt,
-            userAgent: meta.userAgent?.slice(0, 255),
-            ipAddress: meta.ipAddress?.slice(0, 45),
-          },
-          select: { id: true },
-        });
-
-        return { user: createdUser, session: createdSession };
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+        },
       });
-      user = created.user;
-      session = created.session;
     } catch (err) {
       if (isPrismaUniqueError(err)) {
         throw new AppError(
@@ -146,7 +135,7 @@ export class AuthService {
       throw err;
     }
 
-    let photoUploadStatus: AuthResult['photoUploadStatus'];
+    let photoUploadStatus: RegistrationResult['photoUploadStatus'];
     let photoUploadMessage: string | undefined;
     if (photo) {
       try {
@@ -170,17 +159,20 @@ export class AuthService {
       }
     }
 
-    const accessToken = await signAccessToken(
-      { userId: user.id, sessionId: session.id, role: user.role },
-      this.config.jwt,
-    );
-
-    void this.requestEmailVerification(user.email).catch(() => {});
+    let verificationEmailSent = false;
+    try {
+      const outcome = await this.requestEmailVerification(user.email, new Date(), {
+        skipCooldown: true,
+      });
+      verificationEmailSent = outcome.delivered;
+    } catch {
+      verificationEmailSent = false;
+    }
 
     return {
       user,
-      accessToken,
-      refreshToken: rawRefreshToken,
+      requiresEmailVerification: true,
+      verificationEmailSent,
       ...(photoUploadStatus ? { photoUploadStatus } : {}),
       ...(photoUploadMessage ? { photoUploadMessage } : {}),
     };
@@ -188,9 +180,9 @@ export class AuthService {
 
   async registerDoctor(
     input: RegisterDoctorInput,
-    meta: SessionMeta,
+    _meta: SessionMeta,
     photo?: ProfilePhotoMeta,
-  ): Promise<AuthResult> {
+  ): Promise<RegistrationResult> {
     const existingEmail = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
@@ -230,83 +222,59 @@ export class AuthService {
     }
 
     const passwordHash = await hashPassword(input.password);
-    const rawRefreshToken = generateRefreshToken();
-    const refreshTokenHash = hashRefreshToken(rawRefreshToken);
-    const expiresAt = getRefreshExpiryDate(this.config.refreshTokenTtlDays);
 
     let user;
-    let session;
     let verificationStatus;
     try {
-      const created = await this.db.$transaction(async (tx) => {
-        const createdUser = await tx.user.create({
-          data: {
-            email: input.email,
-            passwordHash,
-            role: 'DOCTOR',
-            accountStatus: 'ACTIVE',
-            doctorProfile: {
-              create: {
-                fullName: input.fullName,
-                qualification: input.qualification,
-                registrationNumber: input.registrationNumber,
-                registrationCouncil: input.registrationCouncil,
-                experienceYears: input.experienceYears,
-                bio: input.bio,
-                consultationFee: input.consultationFee,
-                consultationDurationMin: input.consultationDurationMin,
-                city: input.city,
-                area: input.area,
-                pinCode: input.pinCode,
-                ...(input.practiceLatitude !== undefined && input.practiceLongitude !== undefined
-                  ? {
-                      practiceLatitude: input.practiceLatitude,
-                      practiceLongitude: input.practiceLongitude,
-                    }
-                  : {}),
-                verificationStatus: 'PENDING',
-                specializations: {
-                  create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
-                },
+      const createdUser = await this.db.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          role: 'DOCTOR',
+          accountStatus: 'ACTIVE',
+          doctorProfile: {
+            create: {
+              fullName: input.fullName,
+              qualification: input.qualification,
+              registrationNumber: input.registrationNumber,
+              registrationCouncil: input.registrationCouncil,
+              experienceYears: input.experienceYears,
+              bio: input.bio,
+              consultationFee: input.consultationFee,
+              consultationDurationMin: input.consultationDurationMin,
+              city: input.city,
+              area: input.area,
+              pinCode: input.pinCode,
+              ...(input.practiceLatitude !== undefined && input.practiceLongitude !== undefined
+                ? {
+                    practiceLatitude: input.practiceLatitude,
+                    practiceLongitude: input.practiceLongitude,
+                  }
+                : {}),
+              verificationStatus: 'PENDING',
+              specializations: {
+                create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
               },
             },
           },
-          select: {
-            id: true,
-            email: true,
-            role: true,
-            accountStatus: true,
-            doctorProfile: {
-              select: { verificationStatus: true },
-            },
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+          doctorProfile: {
+            select: { verificationStatus: true },
           },
-        });
-
-        const createdSession = await tx.authSession.create({
-          data: {
-            userId: createdUser.id,
-            refreshTokenHash,
-            expiresAt,
-            userAgent: meta.userAgent?.slice(0, 255),
-            ipAddress: meta.ipAddress?.slice(0, 45),
-          },
-          select: { id: true },
-        });
-
-        return {
-          user: {
-            id: createdUser.id,
-            email: createdUser.email,
-            role: createdUser.role,
-            accountStatus: createdUser.accountStatus,
-          },
-          session: createdSession,
-          verificationStatus: createdUser.doctorProfile?.verificationStatus,
-        };
+        },
       });
-      user = created.user;
-      session = created.session;
-      verificationStatus = created.verificationStatus;
+      user = {
+        id: createdUser.id,
+        email: createdUser.email,
+        role: createdUser.role,
+        accountStatus: createdUser.accountStatus,
+      };
+      verificationStatus = createdUser.doctorProfile?.verificationStatus;
     } catch (err) {
       if (isPrismaUniqueError(err)) {
         throw new AppError(
@@ -325,7 +293,7 @@ export class AuthService {
       throw err;
     }
 
-    let photoUploadStatus: AuthResult['photoUploadStatus'];
+    let photoUploadStatus: RegistrationResult['photoUploadStatus'];
     let photoUploadMessage: string | undefined;
     if (photo) {
       try {
@@ -349,17 +317,20 @@ export class AuthService {
       }
     }
 
-    const accessToken = await signAccessToken(
-      { userId: user.id, sessionId: session.id, role: user.role },
-      this.config.jwt,
-    );
-
-    void this.requestEmailVerification(user.email).catch(() => {});
+    let verificationEmailSent = false;
+    try {
+      const outcome = await this.requestEmailVerification(user.email, new Date(), {
+        skipCooldown: true,
+      });
+      verificationEmailSent = outcome.delivered;
+    } catch {
+      verificationEmailSent = false;
+    }
 
     return {
       user,
-      accessToken,
-      refreshToken: rawRefreshToken,
+      requiresEmailVerification: true,
+      verificationEmailSent,
       doctorVerificationStatus: verificationStatus,
       ...(photoUploadStatus ? { photoUploadStatus } : {}),
       ...(photoUploadMessage ? { photoUploadMessage } : {}),
@@ -375,6 +346,7 @@ export class AuthService {
         passwordHash: true,
         role: true,
         accountStatus: true,
+        emailVerifiedAt: true,
         doctorProfile: {
           select: { verificationStatus: true },
         },
@@ -390,6 +362,14 @@ export class AuthService {
 
     if (user.accountStatus === 'SUSPENDED') {
       throw new AppError(403, 'Account is suspended', 'ACCOUNT_SUSPENDED');
+    }
+
+    if (user.emailVerifiedAt === null) {
+      throw new AppError(
+        403,
+        'Please verify your email address before signing in. Check your inbox or request a new verification link.',
+        'EMAIL_NOT_VERIFIED',
+      );
     }
 
     const rawRefreshToken = generateRefreshToken();
@@ -792,7 +772,11 @@ export class AuthService {
     return { hasProfilePhoto: true };
   }
 
-  async requestEmailVerification(email: string, now: Date = new Date()): Promise<{ delivered: boolean }> {
+  async requestEmailVerification(
+    email: string,
+    now: Date = new Date(),
+    options: { skipCooldown?: boolean } = {},
+  ): Promise<{ delivered: boolean }> {
     const user = await this.db.user.findUnique({
       where: { email },
       select: { id: true, email: true, emailVerifiedAt: true, accountStatus: true },
@@ -800,6 +784,21 @@ export class AuthService {
 
     if (!user || user.emailVerifiedAt !== null || user.accountStatus === 'SUSPENDED') {
       return { delivered: false };
+    }
+
+    if (!options.skipCooldown && typeof this.db.authToken?.findFirst === 'function') {
+      const latestToken = await this.db.authToken.findFirst({
+        where: { userId: user.id, type: 'EMAIL_VERIFICATION' },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (latestToken && now.getTime() - latestToken.createdAt.getTime() < 60_000) {
+        throw new AppError(
+          429,
+          'Please wait 60 seconds before requesting another verification email.',
+          'VERIFICATION_COOLDOWN',
+        );
+      }
     }
 
     const rawToken = generateRefreshToken();
@@ -828,7 +827,17 @@ export class AuthService {
       await this.emailSender.sendMail({
         to: user.email,
         subject: 'Verify your ilajsathi.com email address',
-        text: `Please verify your ilajsathi.com email address using this link (valid for 24 hours):\n\n${verifyUrl}\n\nIf you did not request this, you can safely ignore this message.`,
+        text: `Welcome to ilajsathi.com!\n\nPlease verify your email address using this link (valid for 24 hours):\n\n${verifyUrl}\n\nIf you did not create an account, you can safely ignore this message.`,
+        html: renderBrandedEmailHtml({
+          heading: 'Verify your email address',
+          paragraphs: [
+            'Welcome to ilajsathi.com! Please verify your email address to activate your account.',
+            'This verification link is valid for 24 hours and can only be used once.',
+          ],
+          actionLabel: 'Verify Email Address',
+          actionUrl: verifyUrl,
+          footerNote: 'If you did not create an ilajsathi.com account, you can safely ignore this message.',
+        }),
       });
       return { delivered: true };
     }
@@ -845,16 +854,23 @@ export class AuthService {
         select: { id: true, userId: true, type: true, expiresAt: true, consumedAt: true },
       });
 
-      if (
-        !record ||
-        record.type !== 'EMAIL_VERIFICATION' ||
-        record.consumedAt !== null ||
-        record.expiresAt <= now
-      ) {
+      if (!record || record.type !== 'EMAIL_VERIFICATION') {
+        throw new AppError(400, 'Verification link is invalid.', 'INVALID_VERIFICATION_TOKEN');
+      }
+
+      if (record.consumedAt !== null) {
         throw new AppError(
           400,
-          'Verification token is invalid or expired',
-          'INVALID_VERIFICATION_TOKEN',
+          'This verification link has already been used.',
+          'VERIFICATION_TOKEN_USED',
+        );
+      }
+
+      if (record.expiresAt <= now) {
+        throw new AppError(
+          400,
+          'This verification link has expired. Please request a new verification email.',
+          'VERIFICATION_TOKEN_EXPIRED',
         );
       }
 
@@ -865,8 +881,8 @@ export class AuthService {
       if (claimed.count !== 1) {
         throw new AppError(
           400,
-          'Verification token has already been used',
-          'INVALID_VERIFICATION_TOKEN',
+          'This verification link has already been used.',
+          'VERIFICATION_TOKEN_USED',
         );
       }
 
@@ -875,6 +891,69 @@ export class AuthService {
         data: { emailVerifiedAt: now },
       });
     });
+  }
+
+  async changePassword(
+    userId: string,
+    currentSessionId: string | undefined,
+    input: ChangePasswordInput,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, passwordHash: true, accountStatus: true },
+    });
+
+    if (!user) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    if (user.accountStatus === 'SUSPENDED') {
+      throw new AppError(403, 'Account is suspended', 'ACCOUNT_SUSPENDED');
+    }
+
+    const isCurrentValid = await verifyPassword(user.passwordHash, input.currentPassword);
+    if (!isCurrentValid) {
+      throw new AppError(400, 'Current password is incorrect.', 'INVALID_CURRENT_PASSWORD');
+    }
+
+    const newPasswordHash = await hashPassword(input.newPassword);
+
+    await this.db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      // Revoke other active sessions while keeping the current session active.
+      if (typeof tx.authSession?.updateMany === 'function') {
+        await tx.authSession.updateMany({
+          where: {
+            userId: user.id,
+            revokedAt: null,
+            ...(currentSessionId ? { id: { not: currentSessionId } } : {}),
+          },
+          data: { revokedAt: now },
+        });
+      }
+    });
+
+    if (this.emailSender?.isConfigured()) {
+      void this.emailSender
+        .sendMail({
+          to: user.email,
+          subject: 'Your ilajsathi.com password was changed',
+          text: 'This is a confirmation that your ilajsathi.com account password was recently changed. If you did not make this change, please reset your password immediately.',
+          html: renderBrandedEmailHtml({
+            heading: 'Password changed',
+            paragraphs: [
+              'This is a confirmation that your ilajsathi.com account password was recently changed.',
+              'If you did not make this change, please reset your password immediately.',
+            ],
+          }),
+        })
+        .catch(() => {});
+    }
   }
 
   async requestPasswordReset(email: string, now: Date = new Date()): Promise<{ delivered: boolean }> {
@@ -914,6 +993,16 @@ export class AuthService {
         to: user.email,
         subject: 'Reset your ilajsathi.com password',
         text: `You requested a password reset for ilajsathi.com. Use this link within 30 minutes:\n\n${resetUrl}\n\nIf you did not request this, you can safely ignore this message.`,
+        html: renderBrandedEmailHtml({
+          heading: 'Reset your password',
+          paragraphs: [
+            'You requested a password reset for your ilajsathi.com account.',
+            'Click the button below within 30 minutes to choose a new password.',
+          ],
+          actionLabel: 'Reset Password',
+          actionUrl: resetUrl,
+          footerNote: 'If you did not request a password reset, you can safely ignore this message.',
+        }),
       });
       return { delivered: true };
     }
@@ -925,19 +1014,30 @@ export class AuthService {
     const tokenHash = hashRefreshToken(input.token);
     const newPasswordHash = await hashPassword(input.newPassword);
 
-    await this.db.$transaction(async (tx) => {
+    const updatedUserEmail = await this.db.$transaction(async (tx) => {
       const record = await tx.authToken.findUnique({
         where: { tokenHash },
         select: { id: true, userId: true, type: true, expiresAt: true, consumedAt: true },
       });
 
-      if (
-        !record ||
-        record.type !== 'PASSWORD_RESET' ||
-        record.consumedAt !== null ||
-        record.expiresAt <= now
-      ) {
-        throw new AppError(400, 'Password reset token is invalid or expired', 'INVALID_RESET_TOKEN');
+      if (!record || record.type !== 'PASSWORD_RESET') {
+        throw new AppError(400, 'Password reset link is invalid.', 'INVALID_RESET_TOKEN');
+      }
+
+      if (record.consumedAt !== null) {
+        throw new AppError(
+          400,
+          'This password reset link has already been used.',
+          'RESET_TOKEN_USED',
+        );
+      }
+
+      if (record.expiresAt <= now) {
+        throw new AppError(
+          400,
+          'This password reset link has expired. Please request a new reset link.',
+          'RESET_TOKEN_EXPIRED',
+        );
       }
 
       const claimed = await tx.authToken.updateMany({
@@ -945,12 +1045,17 @@ export class AuthService {
         data: { consumedAt: now },
       });
       if (claimed.count !== 1) {
-        throw new AppError(400, 'Password reset token has already been used', 'INVALID_RESET_TOKEN');
+        throw new AppError(
+          400,
+          'This password reset link has already been used.',
+          'RESET_TOKEN_USED',
+        );
       }
 
-      await tx.user.update({
+      const updatedUser = await tx.user.update({
         where: { id: record.userId },
         data: { passwordHash: newPasswordHash },
+        select: { email: true },
       });
 
       // Revoke all active sessions after password reset.
@@ -958,6 +1063,26 @@ export class AuthService {
         where: { userId: record.userId, revokedAt: null },
         data: { revokedAt: now },
       });
+
+      return updatedUser?.email;
     });
+
+    if (updatedUserEmail && this.emailSender?.isConfigured()) {
+      void this.emailSender
+        .sendMail({
+          to: updatedUserEmail,
+          subject: 'Your ilajsathi.com password has been reset',
+          text: 'Your ilajsathi.com account password has been reset successfully. You can now sign in with your new password. If you did not perform this reset, please contact support immediately.',
+          html: renderBrandedEmailHtml({
+            heading: 'Password reset successful',
+            paragraphs: [
+              'Your ilajsathi.com account password has been reset successfully.',
+              'You can now sign in with your new password.',
+            ],
+            footerNote: 'If you did not perform this reset, please contact support immediately.',
+          }),
+        })
+        .catch(() => {});
+    }
   }
 }

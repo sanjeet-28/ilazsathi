@@ -15,6 +15,7 @@ import {
   registerDoctorRequest,
   registerPatientRequest,
   restoreSessionRequest,
+  type RegistrationOutcome,
 } from '../services/authService';
 import type {
   AuthUser,
@@ -30,8 +31,8 @@ interface AuthContextValue {
   photoNotice: string | null;
   clearPhotoNotice: () => void;
   login: (payload: LoginPayload) => Promise<AuthUser>;
-  registerPatient: (payload: RegisterPatientPayload) => Promise<AuthUser>;
-  registerDoctor: (payload: RegisterDoctorPayload) => Promise<AuthUser>;
+  registerPatient: (payload: RegisterPatientPayload) => Promise<RegistrationOutcome>;
+  registerDoctor: (payload: RegisterDoctorPayload) => Promise<RegistrationOutcome>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<AuthUser | null>;
 }
@@ -78,21 +79,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const registerPatient = useCallback(
-    async (payload: RegisterPatientPayload): Promise<AuthUser> => {
+    async (payload: RegisterPatientPayload): Promise<RegistrationOutcome> => {
       const outcome = await registerPatientRequest(payload);
-      setUser(outcome.user);
       setPhotoNotice(outcome.photoNotice);
-      return outcome.user;
+      return outcome;
     },
     [],
   );
 
   const registerDoctor = useCallback(
-    async (payload: RegisterDoctorPayload): Promise<AuthUser> => {
+    async (payload: RegisterDoctorPayload): Promise<RegistrationOutcome> => {
       const outcome = await registerDoctorRequest(payload);
-      setUser(outcome.user);
       setPhotoNotice(outcome.photoNotice);
-      return outcome.user;
+      return outcome;
     },
     [],
   );

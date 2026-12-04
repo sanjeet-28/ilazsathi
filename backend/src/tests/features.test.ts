@@ -424,6 +424,7 @@ test('auth route-controller-service regression: patient registration, doctor reg
       passwordHash: string;
       role: 'PATIENT' | 'DOCTOR';
       accountStatus: 'ACTIVE' | 'SUSPENDED';
+      emailVerifiedAt?: Date | null;
       patientProfile?: Record<string, unknown> | null;
       doctorProfile?: Record<string, unknown> | null;
     }
@@ -435,6 +436,7 @@ test('auth route-controller-service regression: patient registration, doctor reg
     passwordHash,
     role: 'PATIENT',
     accountStatus: 'ACTIVE',
+    emailVerifiedAt: new Date(),
     patientProfile: {
       id: 'pat-1',
       fullName: 'Existing Patient',
@@ -477,6 +479,54 @@ test('auth route-controller-service regression: patient registration, doctor reg
           return found;
         }
         return null;
+      },
+      create: async ({
+        data,
+      }: {
+        data: { email: string; passwordHash: string; role: 'PATIENT' | 'DOCTOR' };
+      }) => {
+        const created = {
+          id: `user-${usersByEmail.size + 1}`,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          role: data.role,
+          accountStatus: 'ACTIVE' as const,
+          emailVerifiedAt: null,
+          patientProfile:
+            data.role === 'PATIENT'
+              ? {
+                  id: 'pat-new',
+                  fullName: 'Test Patient',
+                  phone: '9876543210',
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                }
+              : null,
+          doctorProfile:
+            data.role === 'DOCTOR'
+              ? {
+                  id: 'doc-new',
+                  fullName: 'Dr. Test',
+                  qualification: 'MBBS',
+                  registrationNumber: 'REG-999',
+                  registrationCouncil: 'MCI',
+                  experienceYears: 5,
+                  bio: null,
+                  consultationFee: 500,
+                  consultationDurationMin: 15,
+                  city: 'Pune',
+                  area: 'Baner',
+                  pinCode: '411045',
+                  verificationStatus: 'PENDING',
+                  lastSubmittedAt: new Date(),
+                  verifiedAt: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                }
+              : null,
+        };
+        usersByEmail.set(data.email, created);
+        return created;
       },
     },
     doctorProfile: {
@@ -729,7 +779,16 @@ test('registration with optional profile photo succeeds both when migration is a
     let savedDoctorPhoto: string | null = null;
 
     const mockDb = {
-      user: { findUnique: async () => null },
+      user: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: { email: string; role: 'PATIENT' | 'DOCTOR' } }) => ({
+          id: `user-${data.role.toLowerCase()}`,
+          email: data.email,
+          role: data.role,
+          accountStatus: 'ACTIVE',
+          doctorProfile: data.role === 'DOCTOR' ? { verificationStatus: 'PENDING' } : undefined,
+        }),
+      },
       doctorProfile: {
         findUnique: async () => null,
         update: async ({ data }: { data: { profilePhotoStorageKey: string } }) => {

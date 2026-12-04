@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -331,6 +332,8 @@ export function AdminDashboardPage() {
               )}
             </section>
           </div>
+
+          <ChangePasswordCard />
         </div>
       </main>
 

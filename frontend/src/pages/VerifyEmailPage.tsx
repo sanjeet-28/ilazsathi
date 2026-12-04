@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -8,11 +8,25 @@ import {
   confirmEmailVerificationRequest,
   resendEmailVerificationRequest,
 } from '../services/authService';
-import { getDashboardPathForRole } from '../types/auth';
+import { getDashboardPathForRole, type UserRole } from '../types/auth';
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+interface VerifyRouteState {
+  registered?: boolean;
+  email?: string;
+  role?: UserRole;
+  verificationEmailSent?: boolean;
+  photoNotice?: string | null;
+}
 
 export function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const routeState = (location.state ?? null) as VerifyRouteState | null;
   const token = searchParams.get('token')?.trim() || '';
+  const initialEmail =
+    routeState?.email || searchParams.get('email')?.trim() || '';
   const { user, refreshProfile } = useAuth();
 
   const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>(
@@ -20,13 +34,26 @@ export function VerifyEmailPage() {
   );
   const [message, setMessage] = useState('');
 
-  const [resendEmail, setResendEmail] = useState(user?.email ?? '');
+  const [resendEmail, setResendEmail] = useState(user?.email || initialEmail);
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
   const [resendError, setResendError] = useState('');
+  const [cooldownSeconds, setCooldownSeconds] = useState(
+    routeState?.registered && routeState?.verificationEmailSent ? RESEND_COOLDOWN_SECONDS : 0,
+  );
+  const confirmedTokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setTimeout(() => setCooldownSeconds((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldownSeconds]);
 
   useEffect(() => {
     if (!token) return;
+    if (confirmedTokenRef.current === token) return;
+    confirmedTokenRef.current = token;
+
     let active = true;
     setStatus('verifying');
     confirmEmailVerificationRequest(token)
@@ -44,7 +71,7 @@ export function VerifyEmailPage() {
         setMessage(
           err instanceof ApiClientError
             ? err.message
-            : 'Verification token is invalid or expired.',
+            : 'Verification link is invalid or expired.',
         );
       });
 
@@ -55,6 +82,7 @@ export function VerifyEmailPage() {
 
   async function handleResend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (cooldownSeconds > 0) return;
     setResendMessage('');
     setResendError('');
     const normalized = resendEmail.trim().toLowerCase();
@@ -67,7 +95,11 @@ export function VerifyEmailPage() {
     try {
       const msg = await resendEmailVerificationRequest(normalized);
       setResendMessage(msg);
+      setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
+      if (err instanceof ApiClientError && err.statusCode === 429) {
+        setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
+      }
       setResendError(
         err instanceof ApiClientError ? err.message : 'Unable to resend verification email.',
       );
@@ -85,7 +117,7 @@ export function VerifyEmailPage() {
           <div className="auth-card">
             <div className="auth-card-header">
               <p className="section-eyebrow">Account Security</p>
-              <h1>Email Verification</h1>
+              <h1>Verify Your Email Address</h1>
             </div>
 
             {status === 'verifying' && (
@@ -96,7 +128,13 @@ export function VerifyEmailPage() {
 
             {status === 'success' && (
               <div className="form-feedback form-feedback--info" role="status">
-                {message}
+                <p>{message}</p>
+                <p>
+                  Your account is now verified. You can sign in using your email and password.
+                </p>
+                <Link to="/login" className="btn btn-primary btn-sm">
+                  Sign In to Your Account
+                </Link>
               </div>
             )}
 
@@ -106,51 +144,92 @@ export function VerifyEmailPage() {
               </div>
             )}
 
-            {status === 'idle' && (
+            {status === 'idle' && routeState?.registered && (
+              <div className="form-feedback form-feedback--info" role="status">
+                {routeState.verificationEmailSent ? (
+                  <p>
+                    Registration submitted! We sent a verification link to{' '}
+                    <strong>{routeState.email}</strong>. Please open your email and click the link
+                    to activate your account before signing in.
+                  </p>
+                ) : (
+                  <p>
+                    Your account for <strong>{routeState.email}</strong> was created, but we could
+                    not confirm email delivery right now. Please click{' '}
+                    <strong>Resend Verification Email</strong> below.
+                  </p>
+                )}
+                {routeState.role === 'DOCTOR' && (
+                  <p>
+                    After verifying your email, please sign in and upload your medical registration
+                    documents for administrator approval.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {routeState?.photoNotice && (
+              <div className="form-feedback form-feedback--info" role="status">
+                {routeState.photoNotice}
+              </div>
+            )}
+
+            {status === 'idle' && !routeState?.registered && (
               <p className="field-hint">
                 Enter your registered email address below to request or resend a verification link.
               </p>
             )}
 
-            <form className="auth-form" onSubmit={handleResend} noValidate>
-              <div className="field-group">
-                <label htmlFor="verify-resend-email">Email Address</label>
-                <input
-                  id="verify-resend-email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={resendEmail}
-                  onChange={(e) => setResendEmail(e.target.value)}
-                  required
-                />
-              </div>
-
-              {resendMessage && (
-                <div className="form-feedback form-feedback--info" role="status">
-                  {resendMessage}
+            {status !== 'success' && (
+              <form className="auth-form" onSubmit={handleResend} noValidate>
+                <div className="field-group">
+                  <label htmlFor="verify-resend-email">Email Address</label>
+                  <input
+                    id="verify-resend-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={resendEmail}
+                    onChange={(e) => setResendEmail(e.target.value)}
+                    required
+                  />
                 </div>
-              )}
-              {resendError && (
-                <div className="form-feedback form-feedback--error" role="alert">
-                  {resendError}
-                </div>
-              )}
 
-              <button type="submit" className="btn btn-primary btn-block" disabled={resending}>
-                {resending ? 'Sending...' : 'Resend Verification Email'}
-              </button>
-            </form>
+                {resendMessage && (
+                  <div className="form-feedback form-feedback--info" role="status">
+                    {resendMessage}
+                  </div>
+                )}
+                {resendError && (
+                  <div className="form-feedback form-feedback--error" role="alert">
+                    {resendError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  disabled={resending || cooldownSeconds > 0}
+                >
+                  {resending
+                    ? 'Sending...'
+                    : cooldownSeconds > 0
+                      ? `Resend Verification Email (${cooldownSeconds}s)`
+                      : 'Resend Verification Email'}
+                </button>
+              </form>
+            )}
 
             <div className="auth-footer-links">
-              {user ? (
-                <p>
+              <p>
+                {user ? (
                   <Link to={getDashboardPathForRole(user.role)}>Return to Dashboard</Link>
-                </p>
-              ) : (
-                <p>
-                  Ready to sign in? <Link to="/login">Sign In</Link>
-                </p>
-              )}
+                ) : (
+                  <>
+                    Already verified? <Link to="/login">Sign In</Link>
+                  </>
+                )}
+              </p>
             </div>
           </div>
         </div>

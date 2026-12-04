@@ -75,6 +75,13 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   router.post('/verify-email/request', registerRateLimiter, controller.requestEmailVerification);
   router.post('/verify-email/resend', registerRateLimiter, controller.requestEmailVerification);
   router.post('/verify-email/confirm', loginRateLimiter, controller.confirmEmailVerification);
+  router.post(
+    '/password/change',
+    authenticate,
+    verifyCsrfOrigin,
+    loginRateLimiter,
+    controller.changePassword,
+  );
   router.post('/password/forgot', loginRateLimiter, controller.forgotPassword);
   router.post('/password/reset', loginRateLimiter, controller.resetPassword);
 

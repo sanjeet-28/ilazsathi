@@ -6,7 +6,6 @@ import { PasswordField } from '../components/PasswordField';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
-import { getDashboardPathForRole } from '../types/auth';
 import {
   hasMinPasswordLength,
   PASSWORD_MIN_LENGTH_MESSAGE,
@@ -58,14 +57,23 @@ export function RegisterPatientPage() {
 
     setIsSubmitting(true);
     try {
-      const user = await registerPatient({
+      const outcome = await registerPatient({
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         password,
         profilePhoto,
       });
-      navigate(getDashboardPathForRole(user.role), { replace: true });
+      navigate(`/verify-email?email=${encodeURIComponent(outcome.user.email)}`, {
+        replace: true,
+        state: {
+          registered: true,
+          email: outcome.user.email,
+          role: outcome.user.role,
+          verificationEmailSent: outcome.verificationEmailSent,
+          photoNotice: outcome.photoNotice,
+        },
+      });
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.fieldErrors) {

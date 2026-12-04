@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma.js';
 import type { AppointmentEmailEvent } from '../generated/prisma/enums.js';
-import type { EmailSender } from './email.service.js';
+import { renderBrandedEmailHtml, type EmailSender } from './email.service.js';
 
 export interface OutboxEnqueueInput {
   idempotencyKey: string;
@@ -127,6 +127,16 @@ export class OutboxProcessor {
           to: item.recipientEmail,
           subject: item.subject,
           text: item.bodyText,
+          html: renderBrandedEmailHtml({
+            heading: item.subject,
+            paragraphs: item.bodyText
+              .split(/\n+/)
+              .map((line) => line.trim())
+              .filter(Boolean),
+            footerNote:
+              'This is an automated appointment notification from ilajsathi.com.',
+          }),
+          idempotencyKey: item.id,
         });
 
         await this.db.emailNotificationOutbox.update({
@@ -139,7 +149,7 @@ export class OutboxProcessor {
         });
         sent++;
       } catch (err) {
-        const errorMsg = (err instanceof Error ? err.message : 'SMTP send failed').slice(0, 500);
+        const errorMsg = (err instanceof Error ? err.message : 'Email send failed').slice(0, 500);
         const exhausted = nextAttemptCount >= item.maxAttempts;
 
         await this.db.emailNotificationOutbox.update({

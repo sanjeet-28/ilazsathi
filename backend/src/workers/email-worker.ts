@@ -16,7 +16,7 @@ async function runEmailWorker(): Promise<void> {
   async function tick(): Promise<void> {
     if (stopping) return;
     if (!emailService.isConfigured()) {
-      console.log('Email worker paused: live SMTP credentials are not configured in backend/.env.');
+      console.log('Email worker paused: Resend API credentials are not configured in backend/.env.');
       return;
     }
 

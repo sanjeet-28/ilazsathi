@@ -1,40 +1,38 @@
 import 'dotenv/config';
 import { createEmailServiceFromEnv } from '../services/email.service.js';
 
-function getMissingSmtpVars(): string[] {
+function getMissingResendVars(): string[] {
   const missing: string[] = [];
-  const host = process.env.SMTP_HOST?.trim();
-  const port = process.env.SMTP_PORT?.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.EMAIL_FROM?.trim();
 
-  if (!host || host === 'smtp.example.com') missing.push('SMTP_HOST');
-  if (!port) missing.push('SMTP_PORT');
-  if (!user || user === 'SMTP_USERNAME') missing.push('SMTP_USER');
-  if (!pass || pass === 'SMTP_PASSWORD') missing.push('SMTP_PASS');
-  if (!from || from.includes('no-reply@example.com')) missing.push('EMAIL_FROM');
+  if (!apiKey || apiKey.includes('REPLACE_WITH') || apiKey === 'RESEND_API_KEY') {
+    missing.push('RESEND_API_KEY');
+  }
+  if (!from || from.includes('no-reply@example.com')) {
+    missing.push('EMAIL_FROM');
+  }
 
   return missing;
 }
 
 async function checkEmailConnection(): Promise<void> {
-  const missing = getMissingSmtpVars();
+  const missing = getMissingResendVars();
   const emailService = createEmailServiceFromEnv();
 
   if (!emailService.isConfigured() || missing.length > 0) {
     console.log(
-      `Live SMTP delivery is not configured. Set the following variables in backend/.env: ${missing.join(', ') || 'SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM'}.`,
+      `Resend email delivery is not configured. Set the following variables in backend/.env: ${missing.join(', ') || 'RESEND_API_KEY, EMAIL_FROM'}.`,
     );
     return;
   }
 
   try {
     await emailService.verifyConnection();
-    console.log('SMTP connection verified successfully (TLS handshake OK; no email sent).');
+    console.log('Resend API configuration verified successfully (no email sent).');
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown SMTP error';
-    console.error(`SMTP verification failed: ${message}`);
+    const message = err instanceof Error ? err.message : 'Unknown Resend error';
+    console.error(`Resend verification failed: ${message}`);
     process.exitCode = 1;
   }
 }

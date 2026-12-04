@@ -8,6 +8,7 @@ import {
 } from '../../utils/profilePhotoStorage.js';
 import type { AuthService, ProfilePhotoMeta } from './auth.service.js';
 import {
+  changePasswordSchema,
   emailRequestSchema,
   loginSchema,
   registerDoctorSchema,
@@ -71,16 +72,15 @@ export class AuthController {
         extractSessionMeta(req),
         persistedPhoto,
       );
-      res.cookie(
-        REFRESH_COOKIE_NAME,
-        result.refreshToken,
-        getRefreshCookieOptions(this.isProduction, this.refreshTokenTtlDays),
-      );
       res.status(201).json({
         success: true,
+        message: result.verificationEmailSent
+          ? 'Registration successful. Please check your email to verify your account before signing in.'
+          : 'Account created. Please verify your email address before signing in.',
         data: {
           user: result.user,
-          accessToken: result.accessToken,
+          requiresEmailVerification: result.requiresEmailVerification,
+          verificationEmailSent: result.verificationEmailSent,
           ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
           ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
@@ -114,17 +114,16 @@ export class AuthController {
         extractSessionMeta(req),
         persistedPhoto,
       );
-      res.cookie(
-        REFRESH_COOKIE_NAME,
-        result.refreshToken,
-        getRefreshCookieOptions(this.isProduction, this.refreshTokenTtlDays),
-      );
       res.status(201).json({
         success: true,
+        message: result.verificationEmailSent
+          ? 'Doctor registration submitted. Please check your email to verify your account before signing in.'
+          : 'Doctor account created. Please verify your email address before signing in.',
         data: {
           user: result.user,
           verificationStatus: result.doctorVerificationStatus,
-          accessToken: result.accessToken,
+          requiresEmailVerification: result.requiresEmailVerification,
+          verificationEmailSent: result.verificationEmailSent,
           ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
           ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
@@ -312,6 +311,31 @@ export class AuthController {
       res.status(200).json({
         success: true,
         message: 'Email verified successfully.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  changePassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      await this.authService.changePassword(
+        req.auth.userId,
+        req.auth.sessionId,
+        parsed.data,
+      );
+      res.status(200).json({
+        success: true,
+        message: 'Password updated successfully.',
       });
     } catch (err) {
       next(err);

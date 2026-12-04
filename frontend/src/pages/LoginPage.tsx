@@ -15,11 +15,13 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [needsVerificationEmail, setNeedsVerificationEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage('');
+    setNeedsVerificationEmail('');
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !password) {
@@ -43,6 +45,9 @@ export function LoginPage() {
     } catch (err) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.message);
+        if (err.code === 'EMAIL_NOT_VERIFIED') {
+          setNeedsVerificationEmail(trimmedEmail);
+        }
       } else {
         setErrorMessage('Unable to sign in right now. Please try again.');
       }
@@ -66,7 +71,16 @@ export function LoginPage() {
 
             {errorMessage && (
               <div className="form-feedback form-feedback--error" role="alert">
-                {errorMessage}
+                <p>{errorMessage}</p>
+                {needsVerificationEmail && (
+                  <p>
+                    <Link
+                      to={`/verify-email?email=${encodeURIComponent(needsVerificationEmail)}`}
+                    >
+                      Resend verification email
+                    </Link>
+                  </p>
+                )}
               </div>
             )}
 

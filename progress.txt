@@ -203,6 +203,18 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - Preserved the normal **Use my current location** search flow, graceful GPS timeout handling, explicit IP-based approximate fallback, Photon autocomplete/reverse-geocoding, nearby doctor search, radius selection, and manual city/area/PIN search.
 - **Verification**: `2/2` frontend tests, `44/44` backend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Email Verification & Password Management (Complete)
+- **Registration Email Verification (`auth.service.ts`, `auth.controller.ts`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `VerifyEmailPage.tsx`, `LoginPage.tsx`)**: Fixed registration so unverified accounts no longer receive an active login session/cookie; `login()` now blocks unverified accounts (`403 EMAIL_NOT_VERIFIED`) without re-sending emails on normal login; added 60-second resend cooldown (`429 VERIFICATION_COOLDOWN`) and distinct `VERIFICATION_TOKEN_USED` / `VERIFICATION_TOKEN_EXPIRED` errors; preserved doctor `PENDING` admin-approval workflow.
+- **Change Password (`POST /api/v1/auth/password/change`, `ChangePasswordCard.tsx`)**: Added authenticated password change for Patient, Doctor, and Admin dashboards with current password verification, Argon2id hashing, other-session revocation, eye icons on all fields, and confirmation email (no password in email).
+- **Forgot & Reset Password**: Enhanced `resetPassword` with distinct `RESET_TOKEN_USED` / `RESET_TOKEN_EXPIRED` codes and confirmation email after reset (revoking all active sessions).
+- **Verification**: `npm run email:check` (Brevo SMTP TLS handshake OK), `45/45` backend tests, `2/2` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
+### Resend Transactional Email Integration (Complete)
+- **Resend API Service (`backend/src/services/email.service.ts`)**: Implemented `ResendEmailService` using Node.js native `fetch` (`POST https://api.resend.com/emails`) with Bearer auth (`RESEND_API_KEY`), `EMAIL_FROM`, `EMAIL_REPLY_TO`, `Idempotency-Key` support, branded HTML + plain-text emails (`renderBrandedEmailHtml`), 10s request timeout, and granular error handling (401/403 auth, 400/422 rejected domain/sender, 429 rate limit, 5xx/timeout, sending-only API key support in `verifyConnection()`).
+- **Connected Workflows (`auth.service.ts`, `outbox.service.ts`, `email-worker.ts`, `check-email-connection.ts`, `env.ts`, `.env.example`)**: Connected patient/doctor email verification, verification resend, password change/reset, and transactional appointment outbox notifications (passing `idempotencyKey: item.id`). Updated `npm run email:check` and env validation so SMTP credentials are no longer required.
+- **Live Test Email & Verification**: `npm run email:check` passed; sent 1 real branded test email from `accounts@ilajsathi.com` to `noreplyilajsathi@gmail.com` (accepted by Resend, message ID `01a2427d-00e9-708a-9941-435e00edf803`).
+- **Verification**: `46/46` backend tests (with mocked Resend responses and auth/outbox suites), `2/2` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

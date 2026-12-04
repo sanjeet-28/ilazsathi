@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { AccountPhotoCard } from '../components/AccountPhotoCard';
+import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
@@ -953,6 +954,8 @@ export function DoctorDashboardPage() {
                   </ul>
                 )}
               </section>
+
+              <ChangePasswordCard />
             </div>
           ) : null}
         </div>

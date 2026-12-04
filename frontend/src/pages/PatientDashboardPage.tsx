@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AccountPhotoCard } from '../components/AccountPhotoCard';
+import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
@@ -278,6 +279,8 @@ export function PatientDashboardPage() {
                 </ul>
               )}
             </section>
+
+            <ChangePasswordCard />
           </div>
         </div>
       </main>

@@ -118,10 +118,30 @@ export const verifyEmailConfirmSchema = z.object({
   token: z.string().trim().min(32, 'Invalid verification token').max(256),
 });
 
-export const resetPasswordSchema = z.object({
-  token: z.string().trim().min(32, 'Invalid reset token').max(256),
-  newPassword: passwordSchema,
-});
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(32, 'Invalid reset token').max(256),
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string().optional(),
+  })
+  .refine(
+    (data) => data.confirmNewPassword === undefined || data.newPassword === data.confirmNewPassword,
+    {
+      path: ['confirmNewPassword'],
+      message: 'New password and confirmation do not match',
+    },
+  );
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: passwordSchema,
+    confirmNewPassword: z.string().min(1, 'Please confirm your new password'),
+  })
+  .refine((data) => data.newPassword === data.confirmNewPassword, {
+    path: ['confirmNewPassword'],
+    message: 'New password and confirmation do not match',
+  });
 
 export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
 export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
@@ -129,3 +149,4 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type EmailRequestInput = z.infer<typeof emailRequestSchema>;
 export type VerifyEmailConfirmInput = z.infer<typeof verifyEmailConfirmSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

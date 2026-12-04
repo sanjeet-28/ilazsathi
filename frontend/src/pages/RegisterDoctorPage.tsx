@@ -8,7 +8,7 @@ import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
-import { getDashboardPathForRole, type SpecializationDto } from '../types/auth';
+import type { SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
 import {
   hasMinPasswordLength,
@@ -158,7 +158,7 @@ export function RegisterDoctorPage() {
     setIsSubmitting(true);
     try {
       const feeNumber = consultationFee.trim() ? Number(consultationFee.trim()) : undefined;
-      const user = await registerDoctor({
+      const outcome = await registerDoctor({
         email: email.trim().toLowerCase(),
         password,
         fullName: fullName.trim(),
@@ -180,7 +180,16 @@ export function RegisterDoctorPage() {
         specializationIds: selectedSpecIds,
         profilePhoto,
       });
-      navigate(getDashboardPathForRole(user.role), { replace: true });
+      navigate(`/verify-email?email=${encodeURIComponent(outcome.user.email)}`, {
+        replace: true,
+        state: {
+          registered: true,
+          email: outcome.user.email,
+          role: outcome.user.role,
+          verificationEmailSent: outcome.verificationEmailSent,
+          photoNotice: outcome.photoNotice,
+        },
+      });
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.fieldErrors) {
