@@ -18,7 +18,9 @@ import {
   LocationDetectionError,
   OSM_ATTRIBUTION,
   SEARCH_RADII_KM,
+  detectApproximateIpLocation,
   detectLocationWithOptionalAddress,
+  type ApproximateIpLocationResult,
   type NormalizedLocation,
   type SearchRadiusKm,
 } from '../services/locationService';
@@ -73,6 +75,7 @@ export function DoctorsSearchPage() {
   const initialNavState = (routeLocation.state ?? null) as {
     nearbyLocation?: NormalizedLocation;
     radiusKm?: SearchRadiusKm;
+    locationSource?: 'gps' | 'autocomplete' | 'ip';
   } | null;
 
   const [q, setQ] = useState(searchParams.get('q') ?? '');
@@ -90,9 +93,17 @@ export function DoctorsSearchPage() {
     initialNavState?.radiusKm ?? 10,
   );
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [detectingIp, setDetectingIp] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [locationNotice, setLocationNotice] = useState('');
   const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
+  const [showIpFallbackOption, setShowIpFallbackOption] = useState(false);
+  const [pendingIpLocation, setPendingIpLocation] = useState<ApproximateIpLocationResult | null>(
+    null,
+  );
+  const [locationSource, setLocationSource] = useState<'gps' | 'autocomplete' | 'ip' | null>(
+    initialNavState?.locationSource ?? null,
+  );
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
   const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
@@ -149,9 +160,12 @@ export function DoctorsSearchPage() {
     setLocationError('');
     setLocationNotice('');
     setCanRetryHighAccuracy(false);
+    setPendingIpLocation(null);
     try {
       const result = await detectLocationWithOptionalAddress({ highAccuracy });
       setSelectedLocation(result.location);
+      setLocationSource('gps');
+      setShowIpFallbackOption(false);
       setLocationQuery(result.addressLookupFailed ? '' : result.location.address);
       if (result.notice) {
         setLocationNotice(result.notice);
@@ -165,6 +179,7 @@ export function DoctorsSearchPage() {
       if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
         setCanRetryHighAccuracy(true);
       }
+      setShowIpFallbackOption(true);
       setLocationError(
         err instanceof Error
           ? err.message
@@ -175,8 +190,43 @@ export function DoctorsSearchPage() {
     }
   }
 
+  async function handleUseApproximateIpLocation() {
+    setDetectingIp(true);
+    setLocationError('');
+    setLocationNotice('');
+    try {
+      const result = await detectApproximateIpLocation();
+      setPendingIpLocation(result);
+    } catch (err) {
+      setLocationError(
+        err instanceof Error
+          ? err.message
+          : 'Approximate internet location lookup failed. Please enter your city or PIN code manually.',
+      );
+    } finally {
+      setDetectingIp(false);
+    }
+  }
+
+  function handleConfirmIpLocation() {
+    if (!pendingIpLocation) return;
+    setSelectedLocation(pendingIpLocation.location);
+    setLocationSource('ip');
+    setLocationQuery(pendingIpLocation.location.city);
+    setLocationNotice(pendingIpLocation.disclosure);
+    setPendingIpLocation(null);
+    setShowIpFallbackOption(false);
+    const next = new URLSearchParams();
+    if (q.trim()) next.set('q', q.trim());
+    if (specialization) next.set('specialization', specialization);
+    next.set('page', '1');
+    setSearchParams(next);
+  }
+
   function handleClearNearbyLocation() {
     setSelectedLocation(null);
+    setLocationSource(null);
+    setPendingIpLocation(null);
     setLocationQuery('');
     setLocationError('');
     setLocationNotice('');
@@ -259,6 +309,8 @@ export function DoctorsSearchPage() {
                   }}
                   onSelectLocation={(loc) => {
                     setSelectedLocation(loc);
+                    setLocationSource('autocomplete');
+                    setPendingIpLocation(null);
                     setLocationQuery(loc.address);
                     setLocationError('');
                   }}
@@ -298,13 +350,55 @@ export function DoctorsSearchPage() {
                       Retry with higher accuracy
                     </button>
                   )}
+                  {showIpFallbackOption && !detectingLocation && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-pill btn-sm"
+                      onClick={() => void handleUseApproximateIpLocation()}
+                      disabled={detectingIp}
+                    >
+                      {detectingIp
+                        ? 'Checking internet location...'
+                        : 'Use approximate location from internet connection'}
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {pendingIpLocation && (
+                <div className="ip-confirm-card" role="region" aria-label="Confirm approximate IP location">
+                  <div className="ip-confirm-header">
+                    <span className="status-pill">Approximate IP-based location</span>
+                    <strong>Detected city: {pendingIpLocation.location.city}</strong>
+                  </div>
+                  <p className="ip-disclosure-text">{pendingIpLocation.disclosure}</p>
+                  <div className="location-btn-row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-pill btn-sm"
+                      onClick={handleConfirmIpLocation}
+                    >
+                      Confirm &amp; Use This Location
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-link-clear"
+                      onClick={() => setPendingIpLocation(null)}
+                    >
+                      Cancel / Enter manually
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {selectedLocation && (
                 <div className="selected-location-bar">
                   <span className="selected-location-text">
-                    <strong>Searching near:</strong>{' '}
+                    <strong>
+                      {locationSource === 'ip'
+                        ? 'Approximate IP-based location:'
+                        : 'Searching near:'}
+                    </strong>{' '}
                     {[
                       selectedLocation.area,
                       selectedLocation.city,

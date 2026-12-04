@@ -40,6 +40,151 @@ export interface DetectedLocationResult {
   notice: string | null;
 }
 
+export interface ApproximateIpLocationResult {
+  location: NormalizedLocation;
+  source: 'ip';
+  disclosure: string;
+}
+
+const IP_LOCATION_ENDPOINT = 'https://ipwho.is/';
+const IP_LOCATION_CACHE_TTL_MS = 5 * 60 * 1000;
+const IP_LOCATION_TIMEOUT_MS = 8000;
+
+let cachedIpLocation: {
+  expiresAt: number;
+  value: ApproximateIpLocationResult;
+} | null = null;
+
+export function clearApproximateIpLocationCache(): void {
+  cachedIpLocation = null;
+}
+
+interface IpWhoIsResponse {
+  success?: unknown;
+  country_code?: unknown;
+  city?: unknown;
+  region?: unknown;
+  postal?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
+  message?: unknown;
+}
+
+/**
+ * Fetches approximate IP-based location from ipwho.is ONLY when explicitly triggered by the user.
+ * Cached in memory only (never persisted) and validated for India (country_code === 'IN').
+ */
+export async function detectApproximateIpLocation(
+  fetchFn: typeof fetch = fetch,
+): Promise<ApproximateIpLocationResult> {
+  if (cachedIpLocation && Date.now() < cachedIpLocation.expiresAt) {
+    return cachedIpLocation.value;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), IP_LOCATION_TIMEOUT_MS);
+
+  try {
+    const response = await fetchFn(IP_LOCATION_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+
+    if (response.status === 429) {
+      throw new Error(
+        'Approximate location service rate limit reached. Please wait a moment or enter your city or PIN code manually.',
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        'Approximate internet location lookup is temporarily unavailable. Please enter your city or PIN code manually.',
+      );
+    }
+
+    const data = (await response.json()) as IpWhoIsResponse;
+    if (data.success !== true) {
+      throw new Error(
+        'Unable to determine approximate location from your internet connection. Please enter your city or PIN code manually.',
+      );
+    }
+
+    const countryCode =
+      typeof data.country_code === 'string' ? data.country_code.trim().toUpperCase() : '';
+    if (countryCode !== 'IN') {
+      throw new Error(
+        'Approximate internet location is outside India or unsupported. Please enter your city or PIN code manually.',
+      );
+    }
+
+    const city = typeof data.city === 'string' ? data.city.trim() : '';
+    const lat = typeof data.latitude === 'number' ? data.latitude : Number.NaN;
+    const lon = typeof data.longitude === 'number' ? data.longitude : Number.NaN;
+
+    if (
+      !city ||
+      !Number.isFinite(lat) ||
+      lat < -90 ||
+      lat > 90 ||
+      !Number.isFinite(lon) ||
+      lon < -180 ||
+      lon > 180
+    ) {
+      throw new Error(
+        'Approximate internet location returned incomplete data. Please enter your city or PIN code manually.',
+      );
+    }
+
+    const region = typeof data.region === 'string' ? data.region.trim() : '';
+    const postal = typeof data.postal === 'string' ? data.postal.trim() : '';
+    const pinCode = /^\d{6}$/.test(postal) ? postal : '';
+
+    const result: ApproximateIpLocationResult = {
+      location: {
+        address: [city, region, pinCode].filter(Boolean).join(', '),
+        area: '',
+        city,
+        state: region,
+        pinCode,
+        coordinates: {
+          latitude: Math.round(lat * 1_000_000) / 1_000_000,
+          longitude: Math.round(lon * 1_000_000) / 1_000_000,
+        },
+      },
+      source: 'ip',
+      disclosure:
+        'Approximate IP-based location (not GPS). Internet-based location may be inaccurate—please confirm your city before searching.',
+    };
+
+    cachedIpLocation = {
+      expiresAt: Date.now() + IP_LOCATION_CACHE_TTL_MS,
+      value: result,
+    };
+
+    return result;
+  } catch (err) {
+    if (
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      (err instanceof Error && err.name === 'AbortError')
+    ) {
+      throw new Error(
+        'Approximate internet location lookup timed out. Please enter your city or PIN code manually.',
+      );
+    }
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(
+      'Approximate internet location lookup failed. Please enter your city or PIN code manually.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function suggestLocationsRequest(
   query: string,
   signal?: AbortSignal,

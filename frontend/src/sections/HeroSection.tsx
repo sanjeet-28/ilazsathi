@@ -6,7 +6,9 @@ import {
   LocationDetectionError,
   OSM_ATTRIBUTION,
   SEARCH_RADII_KM,
+  detectApproximateIpLocation,
   detectLocationWithOptionalAddress,
+  type ApproximateIpLocationResult,
   type NormalizedLocation,
   type SearchRadiusKm,
 } from '../services/locationService';
@@ -22,9 +24,15 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   const [selectedLocation, setSelectedLocation] = useState<NormalizedLocation | null>(null);
   const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(10);
   const [detecting, setDetecting] = useState(false);
+  const [detectingIp, setDetectingIp] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [locationNotice, setLocationNotice] = useState('');
   const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
+  const [showIpFallbackOption, setShowIpFallbackOption] = useState(false);
+  const [pendingIpLocation, setPendingIpLocation] = useState<ApproximateIpLocationResult | null>(
+    null,
+  );
+  const [locationSource, setLocationSource] = useState<'gps' | 'autocomplete' | 'ip' | null>(null);
 
   function navigateToDoctors(locOverride?: NormalizedLocation | null) {
     const activeLoc = locOverride !== undefined ? locOverride : selectedLocation;
@@ -37,6 +45,7 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
         state: {
           nearbyLocation: activeLoc,
           radiusKm,
+          locationSource,
         },
       });
       return;
@@ -65,9 +74,12 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
     setLocationError('');
     setLocationNotice('');
     setCanRetryHighAccuracy(false);
+    setPendingIpLocation(null);
     try {
       const result = await detectLocationWithOptionalAddress({ highAccuracy });
       setSelectedLocation(result.location);
+      setLocationSource('gps');
+      setShowIpFallbackOption(false);
       setLocationInput(
         result.addressLookupFailed
           ? 'Current detected location'
@@ -82,6 +94,7 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
       if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
         setCanRetryHighAccuracy(true);
       }
+      setShowIpFallbackOption(true);
       setLocationError(
         err instanceof Error
           ? err.message
@@ -90,6 +103,34 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
     } finally {
       setDetecting(false);
     }
+  }
+
+  async function handleUseApproximateIpLocation() {
+    setDetectingIp(true);
+    setLocationError('');
+    setLocationNotice('');
+    try {
+      const result = await detectApproximateIpLocation();
+      setPendingIpLocation(result);
+    } catch (err) {
+      setLocationError(
+        err instanceof Error
+          ? err.message
+          : 'Approximate internet location lookup failed. Please enter your city or PIN code manually.',
+      );
+    } finally {
+      setDetectingIp(false);
+    }
+  }
+
+  function handleConfirmIpLocation() {
+    if (!pendingIpLocation) return;
+    setSelectedLocation(pendingIpLocation.location);
+    setLocationSource('ip');
+    setLocationInput(pendingIpLocation.location.city);
+    setLocationNotice(pendingIpLocation.disclosure);
+    setPendingIpLocation(null);
+    setShowIpFallbackOption(false);
   }
 
   return (
@@ -153,6 +194,8 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                   }}
                   onSelectLocation={(loc) => {
                     setSelectedLocation(loc);
+                    setLocationSource('autocomplete');
+                    setPendingIpLocation(null);
                     setLocationInput(
                       [loc.area, loc.city, loc.pinCode].filter(Boolean).join(', '),
                     );
@@ -191,12 +234,53 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                     Retry with higher accuracy
                   </button>
                 )}
+
+                {showIpFallbackOption && !detecting && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pill btn-sm"
+                    onClick={() => void handleUseApproximateIpLocation()}
+                    disabled={detectingIp}
+                  >
+                    {detectingIp
+                      ? 'Checking internet location...'
+                      : 'Use approximate location from internet connection'}
+                  </button>
+                )}
               </div>
+
+              {pendingIpLocation && (
+                <div className="ip-confirm-card" role="region" aria-label="Confirm approximate IP location">
+                  <div className="ip-confirm-header">
+                    <span className="status-pill">Approximate IP-based location</span>
+                    <strong>Detected city: {pendingIpLocation.location.city}</strong>
+                  </div>
+                  <p className="ip-disclosure-text">{pendingIpLocation.disclosure}</p>
+                  <div className="location-btn-row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-pill btn-sm"
+                      onClick={handleConfirmIpLocation}
+                    >
+                      Confirm &amp; Use This Location
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-link-clear"
+                      onClick={() => setPendingIpLocation(null)}
+                    >
+                      Cancel / Enter manually
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {selectedLocation && (
                 <div className="selected-location-bar">
                   <span className="selected-location-text">
-                    <strong>Selected:</strong>{' '}
+                    <strong>
+                      {locationSource === 'ip' ? 'Approximate IP-based location:' : 'Selected:'}
+                    </strong>{' '}
                     {[selectedLocation.area, selectedLocation.city, selectedLocation.pinCode]
                       .filter(Boolean)
                       .join(', ') || 'Current detected location'}
@@ -227,6 +311,8 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                     className="btn-link-clear"
                     onClick={() => {
                       setSelectedLocation(null);
+                      setLocationSource(null);
+                      setLocationNotice('');
                       setLocationInput('');
                     }}
                   >

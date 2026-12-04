@@ -188,6 +188,11 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Coordinate-Preserving Fallback (`HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `PracticeLocationPicker.tsx`)**: Implemented `detectLocationWithOptionalAddress` so valid GPS coordinates are retained for nearby doctor searches even if Photon reverse-geocoding fails, with distinct user feedback for permission denial, GPS timeout, unavailable device location, address lookup failure, and nearby search failure.
 - **Verification**: `44/44` backend tests passing, backend & frontend `typecheck` and `build` clean.
 
+### Approximate IP-Based Location Fallback (Complete)
+- **Service (`frontend/src/services/locationService.ts`)**: Added `detectApproximateIpLocation()` calling `https://ipwho.is/` ONLY when explicitly requested by the user (never on page load or silently), validating `success === true`, `country_code === 'IN'`, `city`, `latitude`, and `longitude`, handling HTTP `429`/failures/8s timeout, and caching the result in React/module memory (5-minute TTL, never persisted).
+- **Confirmation & Disclosure UI (`HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `App.css`)**: Retained existing GPS detection; when GPS fails or times out, displays `"Use approximate location from internet connection"`, shows detected city with a visible inaccuracy disclosure (`Approximate IP-based location (not GPS)`), and uses returned coordinates for nearby doctor search only after explicit user confirmation. Manual city/area/PIN search remains fully supported.
+- **Verification**: `2/2` frontend IP-fallback tests (`frontend/tests/locationService.test.ts`), `44/44` backend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status
