@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import banner from '../assets/ilazsathi_banner.png';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
+import { TempLocationDiagnostic } from '../components/TempLocationDiagnostic';
 import {
   LocationDetectionError,
   OSM_ATTRIBUTION,
@@ -336,6 +337,8 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
               {selectedLocation && (
                 <p className="osm-attribution-note">{OSM_ATTRIBUTION}</p>
               )}
+
+              <TempLocationDiagnostic />
             </div>
           </div>
 

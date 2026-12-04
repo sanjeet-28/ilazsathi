@@ -193,6 +193,11 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Confirmation & Disclosure UI (`HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `App.css`)**: Retained existing GPS detection; when GPS fails or times out, displays `"Use approximate location from internet connection"`, shows detected city with a visible inaccuracy disclosure (`Approximate IP-based location (not GPS)`), and uses returned coordinates for nearby doctor search only after explicit user confirmation. Manual city/area/PIN search remains fully supported.
 - **Verification**: `2/2` frontend IP-fallback tests (`frontend/tests/locationService.test.ts`), `44/44` backend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Temporary Current Location Diagnostic (Complete)
+- **Diagnostic Component (`frontend/src/components/TempLocationDiagnostic.tsx`)**: Added a temporary, self-contained **View My Current Location** button and diagnostic panel on `HeroSection.tsx` and `DoctorsSearchPage.tsx`, separate from the existing search button.
+- **Behavior**: Calls `navigator.geolocation.getCurrentPosition()` with `enableHighAccuracy: true`, `timeout: 30000`, `maximumAge: 0` only on click; displays raw device latitude, longitude, accuracy (metres), detection timestamp, permission status, and secure context separately from the Photon reverse-geocoded address (preserving raw coordinates even if Photon fails); and reports exact error code, browser message, permission state, geolocation support, and secure context on failure without IP fallback or coordinate persistence.
+- **Verification**: Frontend `npm run typecheck`, `npm run build`, and `2/2` location unit tests passed.
+
 ---
 
 ## Current Project Status

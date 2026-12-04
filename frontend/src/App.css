@@ -2593,6 +2593,100 @@ main {
   color: var(--color-text-muted);
 }
 
+/* Temporary Location Diagnostic */
+.temp-diagnostic-wrap {
+  width: 100%;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.temp-diagnostic-trigger-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.temp-diagnostic-btn {
+  border-color: #64748b;
+  color: #334155;
+  background-color: #f8fafc;
+}
+
+.temp-diagnostic-btn:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+.temp-diagnostic-panel {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #94a3b8;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.temp-diagnostic-panel--error {
+  border-color: #ef4444;
+  background-color: #fef2f2;
+}
+
+.temp-diagnostic-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.94rem;
+  color: var(--color-text);
+}
+
+.temp-diagnostic-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.temp-diagnostic-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.temp-diagnostic-section h4 {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--color-primary);
+}
+
+.temp-diagnostic-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+
+.temp-diagnostic-grid dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.temp-diagnostic-grid dd {
+  margin: 2px 0 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
 .location-gps-btn {
   display: inline-flex;
   align-items: center;
