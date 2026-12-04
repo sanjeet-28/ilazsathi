@@ -226,6 +226,14 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Frontend Pre-Check Step (`RegistrationPreCheckStep.tsx`, `RegisterPatientPage.tsx`, `RegisterDoctorPage.tsx`, `App.css`)**: Displays **Create Your ilajsathi.com Account** with Email and `+91` Mobile Number before showing the full registration form, provides Sign In / Forgot Password / Resend Verification actions with 60s cooldowns, carries checked email and phone into Step 2 without re-asking, and clearly notes phone lookup does not perform SMS OTP verification.
 - **Verification**: `50/50` backend tests, `2/2` frontend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Database Migrations Applied (Phase 10B — Complete)
+- Executed `npx prisma migrate deploy` against `ilazsathi_db` with explicit authorization; applied all 3 pending migrations cleanly in order:
+  1. `20261203_profile_photos_and_reviews`
+  2. `20261204_doctor_practice_location`
+  3. `20261205_pending_registration`
+- Verified `npx prisma migrate status` reports *"Database schema is up to date!"* (5/5 migrations applied), all 16 tables exist (including `DoctorReview` and `PendingRegistration`), profile-photo and practice-coordinate columns + indexes/FKs are present, and existing data is intact (`admins: 1`, `specializations: 8`, `users: 11`, `doctorReviews: 0`, `pendingRegistrations: 0`).
+- Verified `npx prisma validate`, `npx prisma generate`, `npm run db:check`, `50/50` backend tests, backend & frontend `typecheck` & `build`, and `GET /api/v1/health` (HTTP 200) all pass.
+
 ---
 
 ## Current Project Status
