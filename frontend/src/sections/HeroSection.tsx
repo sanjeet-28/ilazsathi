@@ -1,6 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import banner from '../assets/ilazsathi_banner.png';
+import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
+import {
+  OSM_ATTRIBUTION,
+  SEARCH_RADII_KM,
+  detectCurrentBrowserCoordinates,
+  reverseGeocodeRequest,
+  type NormalizedLocation,
+  type SearchRadiusKm,
+} from '../services/locationService';
 
 export interface HeroSectionProps {
   onDoctorJoin: () => void;
@@ -10,11 +19,26 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [locationInput, setLocationInput] = useState('');
+  const [selectedLocation, setSelectedLocation] = useState<NormalizedLocation | null>(null);
+  const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(10);
+  const [detecting, setDetecting] = useState(false);
+  const [locationError, setLocationError] = useState('');
 
-  function handleHeroSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function navigateToDoctors(locOverride?: NormalizedLocation | null) {
+    const activeLoc = locOverride !== undefined ? locOverride : selectedLocation;
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
+
+    if (activeLoc) {
+      const qs = params.toString();
+      navigate(`/doctors${qs ? `?${qs}` : ''}`, {
+        state: {
+          nearbyLocation: activeLoc,
+          radiusKm,
+        },
+      });
+      return;
+    }
 
     const loc = locationInput.trim();
     if (loc) {
@@ -27,6 +51,32 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
 
     const qs = params.toString();
     navigate(`/doctors${qs ? `?${qs}` : ''}`);
+  }
+
+  function handleHeroSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    navigateToDoctors();
+  }
+
+  async function handleUseCurrentLocation() {
+    setDetecting(true);
+    setLocationError('');
+    try {
+      const coords = await detectCurrentBrowserCoordinates();
+      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
+      setSelectedLocation(location);
+      setLocationInput(
+        [location.area, location.city, location.pinCode].filter(Boolean).join(', '),
+      );
+    } catch (err) {
+      setLocationError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to detect your location. Please enter your city or PIN code manually.',
+      );
+    } finally {
+      setDetecting(false);
+    }
   }
 
   return (
@@ -71,7 +121,7 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
 
               <div className="hero-search-divider" aria-hidden="true" />
 
-              <div className="hero-search-field">
+              <div className="hero-search-field hero-search-field--autocomplete">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path
                     d="M12 21C12 21 18 15.2 18 10C18 6.7 15.3 4 12 4C8.7 4 6 6.7 6 10C6 15.2 12 21 12 21Z"
@@ -80,12 +130,21 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                   />
                   <circle cx="12" cy="10" r="2.2" stroke="currentColor" strokeWidth="2" />
                 </svg>
-                <input
-                  type="text"
-                  aria-label="City or 6-digit PIN Code"
-                  placeholder="City or 6-digit PIN"
+                <LocationAutocompleteInput
+                  id="hero-location-input"
+                  placeholder="City, locality, or 6-digit PIN"
                   value={locationInput}
-                  onChange={(e) => setLocationInput(e.target.value)}
+                  onChange={(val) => {
+                    setLocationInput(val);
+                    if (selectedLocation) setSelectedLocation(null);
+                  }}
+                  onSelectLocation={(loc) => {
+                    setSelectedLocation(loc);
+                    setLocationInput(
+                      [loc.area, loc.city, loc.pinCode].filter(Boolean).join(', '),
+                    );
+                    setLocationError('');
+                  }}
                 />
               </div>
 
@@ -93,6 +152,74 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                 Search Doctors
               </button>
             </form>
+
+            <div className="hero-location-actions">
+              <button
+                type="button"
+                className="btn btn-outline btn-pill btn-sm location-gps-btn"
+                onClick={handleUseCurrentLocation}
+                disabled={detecting}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="2" />
+                  <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+                  <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                {detecting ? 'Detecting location...' : 'Use my current location'}
+              </button>
+
+              {selectedLocation && (
+                <div className="selected-location-bar">
+                  <span className="selected-location-text">
+                    <strong>Selected:</strong>{' '}
+                    {[selectedLocation.area, selectedLocation.city, selectedLocation.pinCode]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                  <label className="radius-inline-label" htmlFor="hero-radius-select">
+                    Radius:
+                    <select
+                      id="hero-radius-select"
+                      value={radiusKm}
+                      onChange={(e) => setRadiusKm(Number(e.target.value) as SearchRadiusKm)}
+                    >
+                      {SEARCH_RADII_KM.map((km) => (
+                        <option key={km} value={km}>
+                          {km} km
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-pill btn-sm"
+                    onClick={() => navigateToDoctors(selectedLocation)}
+                  >
+                    Search Nearby
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-link-clear"
+                    onClick={() => {
+                      setSelectedLocation(null);
+                      setLocationInput('');
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+
+              {locationError && (
+                <p className="location-inline-error" role="alert">
+                  {locationError}
+                </p>
+              )}
+
+              {selectedLocation && (
+                <p className="osm-attribution-note">{OSM_ATTRIBUTION}</p>
+              )}
+            </div>
           </div>
 
           <div className="hero-media">

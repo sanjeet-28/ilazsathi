@@ -44,6 +44,8 @@ export interface UpdateDoctorProfilePayload {
   city?: string;
   area?: string;
   pinCode?: string;
+  practiceLatitude?: number | null;
+  practiceLongitude?: number | null;
   specializationIds?: string[];
 }
 
@@ -125,6 +127,7 @@ export interface PublicDoctorListItemDto {
   city: string;
   area: string;
   pinCode: string;
+  distanceKm?: number;
   isVerified: boolean;
   hasProfilePhoto: boolean;
   ratingSummary: RatingSummaryDto;
@@ -169,6 +172,9 @@ export async function searchPublicDoctorsRequest(params: {
   city?: string;
   area?: string;
   pinCode?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: 5 | 10 | 25 | 50;
   page?: number;
   limit?: number;
 }): Promise<{
@@ -181,6 +187,11 @@ export async function searchPublicDoctorsRequest(params: {
   if (params.city) qs.set('city', params.city);
   if (params.area) qs.set('area', params.area);
   if (params.pinCode) qs.set('pinCode', params.pinCode);
+  if (params.latitude !== undefined && params.longitude !== undefined) {
+    qs.set('latitude', String(params.latitude));
+    qs.set('longitude', String(params.longitude));
+    if (params.radiusKm) qs.set('radiusKm', String(params.radiusKm));
+  }
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
 

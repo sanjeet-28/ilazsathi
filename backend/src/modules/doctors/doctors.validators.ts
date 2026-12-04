@@ -1,19 +1,68 @@
 import { z } from 'zod';
+import { ALLOWED_SEARCH_RADII_KM } from '../../utils/geo.js';
 import { timeStringToMinutes } from '../../utils/istTime.js';
 
-export const publicDoctorsQuerySchema = z.object({
-  q: z.string().trim().max(150).optional(),
-  specialization: z.string().trim().max(120).optional(),
-  city: z.string().trim().max(100).optional(),
-  area: z.string().trim().max(150).optional(),
-  pinCode: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number')
-    .optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
-});
+export const publicDoctorsQuerySchema = z
+  .object({
+    q: z.string().trim().max(150).optional(),
+    specialization: z.string().trim().max(120).optional(),
+    city: z.string().trim().max(100).optional(),
+    area: z.string().trim().max(150).optional(),
+    pinCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number')
+      .optional(),
+    latitude: z.preprocess(
+      (val) => (val === '' || val === null || val === undefined ? undefined : val),
+      z.coerce
+        .number({ message: 'Latitude must be a valid number' })
+        .finite('Latitude must be a finite number')
+        .min(-90, 'Latitude must be between -90 and 90')
+        .max(90, 'Latitude must be between -90 and 90')
+        .optional(),
+    ),
+    longitude: z.preprocess(
+      (val) => (val === '' || val === null || val === undefined ? undefined : val),
+      z.coerce
+        .number({ message: 'Longitude must be a valid number' })
+        .finite('Longitude must be a finite number')
+        .min(-180, 'Longitude must be between -180 and 180')
+        .max(180, 'Longitude must be between -180 and 180')
+        .optional(),
+    ),
+    radiusKm: z.preprocess(
+      (val) => (val === '' || val === null || val === undefined ? undefined : val),
+      z.coerce
+        .number({ message: 'Radius must be a valid number' })
+        .refine(
+          (v): v is (typeof ALLOWED_SEARCH_RADII_KM)[number] =>
+            (ALLOWED_SEARCH_RADII_KM as readonly number[]).includes(v),
+          'Radius must be 5, 10, 25, or 50 km',
+        )
+        .optional(),
+    ),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(10),
+  })
+  .superRefine((data, ctx) => {
+    const hasLat = data.latitude !== undefined;
+    const hasLon = data.longitude !== undefined;
+    if (hasLat !== hasLon) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: hasLat ? ['longitude'] : ['latitude'],
+        message: 'Both latitude and longitude must be provided together',
+      });
+    }
+    if (data.radiusKm !== undefined && (!hasLat || !hasLon)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['radiusKm'],
+        message: 'latitude and longitude are required when radiusKm is specified',
+      });
+    }
+  });
 
 export const doctorSlotsQuerySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
@@ -93,13 +142,50 @@ export const updateDoctorProfileSchema = z
       .trim()
       .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number')
       .optional(),
+    practiceLatitude: z.preprocess(
+      (val) => (val === '' ? null : val),
+      z.coerce
+        .number({ message: 'Practice latitude must be a valid number' })
+        .finite('Practice latitude must be a finite number')
+        .min(-90, 'Practice latitude must be between -90 and 90')
+        .max(90, 'Practice latitude must be between -90 and 90')
+        .nullable()
+        .optional(),
+    ),
+    practiceLongitude: z.preprocess(
+      (val) => (val === '' ? null : val),
+      z.coerce
+        .number({ message: 'Practice longitude must be a valid number' })
+        .finite('Practice longitude must be a finite number')
+        .min(-180, 'Practice longitude must be between -180 and 180')
+        .max(180, 'Practice longitude must be between -180 and 180')
+        .nullable()
+        .optional(),
+    ),
     specializationIds: z
       .array(z.string().uuid('Invalid specialization ID'))
       .min(1, 'At least one specialization is required')
       .max(5)
       .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    const latProvided = data.practiceLatitude !== undefined;
+    const lonProvided = data.practiceLongitude !== undefined;
+    if (!latProvided && !lonProvided) return;
+
+    const bothNumbers =
+      typeof data.practiceLatitude === 'number' && typeof data.practiceLongitude === 'number';
+    const bothNull = data.practiceLatitude === null && data.practiceLongitude === null;
+
+    if (!bothNumbers && !bothNull) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: latProvided ? ['practiceLongitude'] : ['practiceLatitude'],
+        message: 'Both practiceLatitude and practiceLongitude must be provided together (or both cleared)',
+      });
+    }
+  });
 
 export const uploadDocumentBodySchema = z.object({
   documentType: z.enum([

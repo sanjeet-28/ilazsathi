@@ -122,6 +122,8 @@ model DoctorProfile {
   city                    String             @db.VarChar(100)
   area                    String             @db.VarChar(150)
   pinCode                 String             @db.VarChar(10)
+  practiceLatitude        Decimal?           @db.Decimal(9, 6)
+  practiceLongitude       Decimal?           @db.Decimal(9, 6)
   verificationStatus      VerificationStatus @default(PENDING)
   profilePhotoStorageKey  String?            @unique @db.VarChar(255)
   profilePhotoMimeType    String?            @db.VarChar(100)
@@ -143,6 +145,7 @@ model DoctorProfile {
   @@index([verificationStatus, pinCode])
   @@index([verificationStatus, fullName])
   @@index([verificationStatus, lastSubmittedAt])
+  @@index([verificationStatus, practiceLatitude, practiceLongitude], map: "DoctorProfile_status_practice_coords_idx")
   @@index([city, area])
 }
 

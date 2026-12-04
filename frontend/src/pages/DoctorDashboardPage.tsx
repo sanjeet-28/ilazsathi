@@ -4,6 +4,7 @@ import { AccountPhotoCard } from '../components/AccountPhotoCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { RatingSummaryBadge } from '../components/StarRatingInput';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
@@ -64,6 +65,9 @@ export function DoctorDashboardPage() {
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
+  const [practiceLatitude, setPracticeLatitude] = useState<number | null>(null);
+  const [practiceLongitude, setPracticeLongitude] = useState<number | null>(null);
+  const [clinicConfirmed, setClinicConfirmed] = useState(true);
   const [bio, setBio] = useState('');
   const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -109,6 +113,9 @@ export function DoctorDashboardPage() {
     setCity(doc.city);
     setArea(doc.area);
     setPinCode(doc.pinCode);
+    setPracticeLatitude(doc.practiceLatitude ?? null);
+    setPracticeLongitude(doc.practiceLongitude ?? null);
+    setClinicConfirmed(doc.practiceLatitude != null && doc.practiceLongitude != null);
     setBio(doc.bio ?? '');
     setSelectedSpecIds(doc.specializations.map((s) => s.specialization.id));
   }
@@ -175,6 +182,18 @@ export function DoctorDashboardPage() {
       return;
     }
 
+    if (practiceLatitude !== null && practiceLongitude !== null && !clinicConfirmed) {
+      setProfileError(
+        'Please confirm that the detected GPS location represents your clinic / practice address, or clear the coordinates.',
+      );
+      return;
+    }
+
+    const initialLat = profile?.practiceLatitude ?? null;
+    const initialLon = profile?.practiceLongitude ?? null;
+    const coordsChanged =
+      practiceLatitude !== initialLat || practiceLongitude !== initialLon;
+
     setSavingProfile(true);
     try {
       const feeValue = consultationFee.trim() ? Number(consultationFee.trim()) : null;
@@ -189,6 +208,12 @@ export function DoctorDashboardPage() {
         city: city.trim(),
         area: area.trim(),
         pinCode: pinCode.trim(),
+        ...(coordsChanged
+          ? {
+              practiceLatitude,
+              practiceLongitude,
+            }
+          : {}),
         bio: bio.trim() ? bio.trim() : null,
         specializationIds: selectedSpecIds,
       });
@@ -556,6 +581,24 @@ export function DoctorDashboardPage() {
                         />
                       </div>
                     </div>
+
+                    <PracticeLocationPicker
+                      idPrefix="edit-doc"
+                      practiceLatitude={practiceLatitude}
+                      practiceLongitude={practiceLongitude}
+                      clinicConfirmed={clinicConfirmed}
+                      onFillAddress={(patch) => {
+                        if (patch.city !== undefined) setCity(patch.city);
+                        if (patch.area !== undefined) setArea(patch.area);
+                        if (patch.pinCode !== undefined) setPinCode(patch.pinCode);
+                      }}
+                      onChangeCoordinates={(lat, lon, confirmed) => {
+                        setPracticeLatitude(lat);
+                        setPracticeLongitude(lon);
+                        setClinicConfirmed(confirmed);
+                      }}
+                      onChangeConfirmed={setClinicConfirmed}
+                    />
 
                     <div className="field-group">
                       <span className="field-label">Specializations (1–5)</span>

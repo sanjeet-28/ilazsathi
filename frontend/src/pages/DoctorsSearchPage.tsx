@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { HealthcareImage } from '../components/HealthcareImage';
+import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
 import { RatingSummaryBadge } from '../components/StarRatingInput';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { getHealthcareImageByCategory } from '../lib/healthcareImages';
@@ -13,6 +14,14 @@ import {
   searchPublicDoctorsRequest,
   type PublicDoctorListItemDto,
 } from '../services/doctorService';
+import {
+  OSM_ATTRIBUTION,
+  SEARCH_RADII_KM,
+  detectCurrentBrowserCoordinates,
+  reverseGeocodeRequest,
+  type NormalizedLocation,
+  type SearchRadiusKm,
+} from '../services/locationService';
 import type { SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
 
@@ -60,12 +69,28 @@ function DoctorAvatar({
 
 export function DoctorsSearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const routeLocation = useLocation();
+  const initialNavState = (routeLocation.state ?? null) as {
+    nearbyLocation?: NormalizedLocation;
+    radiusKm?: SearchRadiusKm;
+  } | null;
 
   const [q, setQ] = useState(searchParams.get('q') ?? '');
   const [specialization, setSpecialization] = useState(searchParams.get('specialization') ?? '');
   const [city, setCity] = useState(searchParams.get('city') ?? '');
   const [area, setArea] = useState(searchParams.get('area') ?? '');
   const [pinCode, setPinCode] = useState(searchParams.get('pinCode') ?? '');
+  const [locationQuery, setLocationQuery] = useState(
+    initialNavState?.nearbyLocation?.address ?? '',
+  );
+  const [selectedLocation, setSelectedLocation] = useState<NormalizedLocation | null>(
+    initialNavState?.nearbyLocation ?? null,
+  );
+  const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(
+    initialNavState?.radiusKm ?? 10,
+  );
+  const [detectingLocation, setDetectingLocation] = useState(false);
+  const [locationError, setLocationError] = useState('');
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
   const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
@@ -87,9 +112,12 @@ export function DoctorsSearchPage() {
       const result = await searchPublicDoctorsRequest({
         q: searchParams.get('q') || undefined,
         specialization: searchParams.get('specialization') || undefined,
-        city: searchParams.get('city') || undefined,
-        area: searchParams.get('area') || undefined,
-        pinCode: searchParams.get('pinCode') || undefined,
+        city: selectedLocation ? undefined : searchParams.get('city') || undefined,
+        area: selectedLocation ? undefined : searchParams.get('area') || undefined,
+        pinCode: selectedLocation ? undefined : searchParams.get('pinCode') || undefined,
+        latitude: selectedLocation?.coordinates.latitude,
+        longitude: selectedLocation?.coordinates.longitude,
+        radiusKm: selectedLocation ? radiusKm : undefined,
         page,
         limit: 10,
       });
@@ -100,16 +128,49 @@ export function DoctorsSearchPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchParams, page]);
+  }, [searchParams, page, selectedLocation, radiusKm]);
 
   useEffect(() => {
     void runSearch();
   }, [runSearch]);
 
+  async function handleUseCurrentLocation() {
+    setDetectingLocation(true);
+    setLocationError('');
+    try {
+      const coords = await detectCurrentBrowserCoordinates();
+      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
+      setSelectedLocation(location);
+      setLocationQuery(location.address);
+      const next = new URLSearchParams();
+      if (q.trim()) next.set('q', q.trim());
+      if (specialization) next.set('specialization', specialization);
+      next.set('page', '1');
+      setSearchParams(next);
+    } catch (err) {
+      setLocationError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to detect your location. Please enter your city or PIN code manually.',
+      );
+    } finally {
+      setDetectingLocation(false);
+    }
+  }
+
+  function handleClearNearbyLocation() {
+    setSelectedLocation(null);
+    setLocationQuery('');
+    setLocationError('');
+    const next = new URLSearchParams(searchParams);
+    next.set('page', '1');
+    setSearchParams(next);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedPin = pinCode.trim();
-    if (trimmedPin && !/^\d{6}$/.test(trimmedPin)) {
+    if (!selectedLocation && trimmedPin && !/^\d{6}$/.test(trimmedPin)) {
       setError('PIN Code must be a 6-digit number.');
       return;
     }
@@ -117,9 +178,11 @@ export function DoctorsSearchPage() {
     const next = new URLSearchParams();
     if (q.trim()) next.set('q', q.trim());
     if (specialization) next.set('specialization', specialization);
-    if (city.trim()) next.set('city', city.trim());
-    if (area.trim()) next.set('area', area.trim());
-    if (trimmedPin) next.set('pinCode', trimmedPin);
+    if (!selectedLocation) {
+      if (city.trim()) next.set('city', city.trim());
+      if (area.trim()) next.set('area', area.trim());
+      if (trimmedPin) next.set('pinCode', trimmedPin);
+    }
     next.set('page', '1');
     setSearchParams(next);
   }
@@ -165,6 +228,81 @@ export function DoctorsSearchPage() {
             </div>
 
             <form className="search-panel search-panel--directory" onSubmit={handleSubmit} noValidate>
+              <div className="directory-location-toolbar">
+                <LocationAutocompleteInput
+                  id="directory-location-suggest"
+                  label="Nearby Location (India)"
+                  placeholder="Search locality, city, or PIN (min 3 chars)"
+                  value={locationQuery}
+                  onChange={(val) => {
+                    setLocationQuery(val);
+                    if (selectedLocation) setSelectedLocation(null);
+                  }}
+                  onSelectLocation={(loc) => {
+                    setSelectedLocation(loc);
+                    setLocationQuery(loc.address);
+                    setLocationError('');
+                  }}
+                />
+
+                <div className="field-group">
+                  <label htmlFor="directory-radius">Radius</label>
+                  <select
+                    id="directory-radius"
+                    value={radiusKm}
+                    disabled={!selectedLocation}
+                    onChange={(e) => setRadiusKm(Number(e.target.value) as SearchRadiusKm)}
+                  >
+                    {SEARCH_RADII_KM.map((km) => (
+                      <option key={km} value={km}>
+                        Within {km} km
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="directory-gps-wrap">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pill btn-sm location-gps-btn"
+                    onClick={handleUseCurrentLocation}
+                    disabled={detectingLocation}
+                  >
+                    {detectingLocation ? 'Detecting location...' : 'Use my current location'}
+                  </button>
+                </div>
+              </div>
+
+              {selectedLocation && (
+                <div className="selected-location-bar">
+                  <span className="selected-location-text">
+                    <strong>Searching near:</strong>{' '}
+                    {[
+                      selectedLocation.area,
+                      selectedLocation.city,
+                      selectedLocation.pinCode,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}{' '}
+                    (within {radiusKm} km)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link-clear"
+                    onClick={handleClearNearbyLocation}
+                  >
+                    Switch to manual city/PIN
+                  </button>
+                  <span className="osm-attribution-note">{OSM_ATTRIBUTION}</span>
+                </div>
+              )}
+
+              {locationError && (
+                <div className="form-feedback form-feedback--error" role="alert">
+                  {locationError}
+                </div>
+              )}
+
               <div className="search-grid search-grid--filters">
                 <div className="field-group">
                   <label htmlFor="filter-q">Doctor Name</label>
@@ -280,6 +418,11 @@ export function DoctorsSearchPage() {
                             <div className="doctor-name-row">
                               <h2>{doc.fullName}</h2>
                               <VerifiedBadge isVerified={doc.isVerified} />
+                              {doc.distanceKm !== undefined && (
+                                <span className="distance-pill">
+                                  {doc.distanceKm.toFixed(1)} km away
+                                </span>
+                              )}
                             </div>
                             <p className="doctor-qual">{doc.qualification}</p>
                             <p className="doc-sub">

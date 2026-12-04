@@ -7,6 +7,11 @@ import {
   validateAndPersistPrivateDocument,
 } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
+import {
+  calculateHaversineDistanceKm,
+  computeBoundingBox,
+  roundDistanceKm,
+} from '../../utils/geo.js';
 import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
 import {
   getTodayIstDateString,
@@ -42,6 +47,8 @@ const DOCTOR_PROFILE_SELECT = {
   city: true,
   area: true,
   pinCode: true,
+  practiceLatitude: true,
+  practiceLongitude: true,
   verificationStatus: true,
   profilePhotoStorageKey: true,
   user: {
@@ -119,7 +126,10 @@ export class DoctorsService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    let doctors: Array<{
+    const hasLocationFilter =
+      query.latitude !== undefined && query.longitude !== undefined;
+
+    type PublicDoctorRow = {
       id: string;
       fullName: string;
       qualification: string;
@@ -131,14 +141,31 @@ export class DoctorsService {
       area: string;
       pinCode: string;
       profilePhotoStorageKey?: string | null;
+      practiceLatitude?: unknown;
+      practiceLongitude?: unknown;
+      distanceKm?: number;
       specializations: Array<{ specialization: { id: string; name: string; slug: string } }>;
-    }>;
+    };
+
+    let doctors: PublicDoctorRow[];
     let total: number;
 
-    try {
-      [doctors, total] = await Promise.all([
-        this.db.doctorProfile.findMany({
-          where,
+    if (hasLocationFilter) {
+      const searchLat = query.latitude!;
+      const searchLon = query.longitude!;
+      const radiusKm = query.radiusKm ?? 10;
+      const bbox = computeBoundingBox(searchLat, searchLon, radiusKm);
+
+      const nearbyWhere: Record<string, unknown> = {
+        ...where,
+        practiceLatitude: { not: null, gte: bbox.minLat, lte: bbox.maxLat },
+        practiceLongitude: { not: null, gte: bbox.minLon, lte: bbox.maxLon },
+      };
+
+      let candidates: PublicDoctorRow[] = [];
+      try {
+        candidates = await this.db.doctorProfile.findMany({
+          where: nearbyWhere,
           select: {
             id: true,
             fullName: true,
@@ -151,6 +178,8 @@ export class DoctorsService {
             area: true,
             pinCode: true,
             profilePhotoStorageKey: true,
+            practiceLatitude: true,
+            practiceLongitude: true,
             specializations: {
               select: {
                 specialization: {
@@ -159,44 +188,130 @@ export class DoctorsService {
               },
             },
           },
-          orderBy: { fullName: 'asc' },
-          skip,
-          take: query.limit,
-        }),
-        this.db.doctorProfile.count({ where }),
-      ]);
-    } catch (err) {
-      if (!isPrismaMissingSchemaError(err)) {
-        throw err;
+        });
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+        try {
+          candidates = await this.db.doctorProfile.findMany({
+            where: nearbyWhere,
+            select: {
+              id: true,
+              fullName: true,
+              qualification: true,
+              experienceYears: true,
+              bio: true,
+              consultationFee: true,
+              consultationDurationMin: true,
+              city: true,
+              area: true,
+              pinCode: true,
+              practiceLatitude: true,
+              practiceLongitude: true,
+              specializations: {
+                select: {
+                  specialization: {
+                    select: { id: true, name: true, slug: true },
+                  },
+                },
+              },
+            },
+          });
+        } catch (innerErr) {
+          if (!isPrismaMissingSchemaError(innerErr)) {
+            throw innerErr;
+          }
+          candidates = [];
+        }
       }
-      [doctors, total] = await Promise.all([
-        this.db.doctorProfile.findMany({
-          where,
-          select: {
-            id: true,
-            fullName: true,
-            qualification: true,
-            experienceYears: true,
-            bio: true,
-            consultationFee: true,
-            consultationDurationMin: true,
-            city: true,
-            area: true,
-            pinCode: true,
-            specializations: {
-              select: {
-                specialization: {
-                  select: { id: true, name: true, slug: true },
+
+      const withDistance = candidates
+        .filter((doc) => doc.practiceLatitude != null && doc.practiceLongitude != null)
+        .map((doc) => {
+          const docLat = Number(doc.practiceLatitude);
+          const docLon = Number(doc.practiceLongitude);
+          const rawDist = calculateHaversineDistanceKm(searchLat, searchLon, docLat, docLon);
+          return { doc, rawDist };
+        })
+        .filter(
+          ({ rawDist }) => Number.isFinite(rawDist) && rawDist <= radiusKm,
+        )
+        .sort((a, b) => {
+          const diff = a.rawDist - b.rawDist;
+          if (Math.abs(diff) > 1e-9) return diff;
+          return a.doc.fullName.localeCompare(b.doc.fullName);
+        });
+
+      total = withDistance.length;
+      doctors = withDistance.slice(skip, skip + query.limit).map(({ doc, rawDist }) => ({
+        ...doc,
+        distanceKm: roundDistanceKm(rawDist),
+      }));
+    } else {
+      try {
+        [doctors, total] = await Promise.all([
+          this.db.doctorProfile.findMany({
+            where,
+            select: {
+              id: true,
+              fullName: true,
+              qualification: true,
+              experienceYears: true,
+              bio: true,
+              consultationFee: true,
+              consultationDurationMin: true,
+              city: true,
+              area: true,
+              pinCode: true,
+              profilePhotoStorageKey: true,
+              specializations: {
+                select: {
+                  specialization: {
+                    select: { id: true, name: true, slug: true },
+                  },
                 },
               },
             },
-          },
-          orderBy: { fullName: 'asc' },
-          skip,
-          take: query.limit,
-        }),
-        this.db.doctorProfile.count({ where }),
-      ]);
+            orderBy: { fullName: 'asc' },
+            skip,
+            take: query.limit,
+          }),
+          this.db.doctorProfile.count({ where }),
+        ]);
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) {
+          throw err;
+        }
+        [doctors, total] = await Promise.all([
+          this.db.doctorProfile.findMany({
+            where,
+            select: {
+              id: true,
+              fullName: true,
+              qualification: true,
+              experienceYears: true,
+              bio: true,
+              consultationFee: true,
+              consultationDurationMin: true,
+              city: true,
+              area: true,
+              pinCode: true,
+              specializations: {
+                select: {
+                  specialization: {
+                    select: { id: true, name: true, slug: true },
+                  },
+                },
+              },
+            },
+            orderBy: { fullName: 'asc' },
+            skip,
+            take: query.limit,
+          }),
+          this.db.doctorProfile.count({ where }),
+        ]);
+      }
     }
 
     const doctorIds = doctors.map((d) => d.id);
@@ -223,12 +338,19 @@ export class DoctorsService {
     }
 
     return {
-      doctors: doctors.map(({ profilePhotoStorageKey, ...doc }) => ({
-        ...doc,
-        isVerified: true,
-        hasProfilePhoto: Boolean(profilePhotoStorageKey),
-        ratingSummary: ratingsByDoctor.get(doc.id) ?? { averageRating: null, reviewCount: 0 },
-      })),
+      doctors: doctors.map(
+        ({
+          profilePhotoStorageKey,
+          practiceLatitude: _omitLat,
+          practiceLongitude: _omitLon,
+          ...doc
+        }) => ({
+          ...doc,
+          isVerified: true,
+          hasProfilePhoto: Boolean(profilePhotoStorageKey),
+          ratingSummary: ratingsByDoctor.get(doc.id) ?? { averageRating: null, reviewCount: 0 },
+        }),
+      ),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -568,9 +690,17 @@ export class DoctorsService {
         throw new AppError(404, 'Doctor profile not found', 'DOCTOR_NOT_FOUND');
       }
 
-      const { profilePhotoStorageKey, user, ...rest } = doctor;
+      const { profilePhotoStorageKey, user, practiceLatitude, practiceLongitude, ...rest } = doctor;
       return {
         ...rest,
+        practiceLatitude:
+          practiceLatitude !== null && practiceLatitude !== undefined
+            ? Number(practiceLatitude)
+            : null,
+        practiceLongitude:
+          practiceLongitude !== null && practiceLongitude !== undefined
+            ? Number(practiceLongitude)
+            : null,
         isVerified:
           doctor.verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE',
         hasProfilePhoto: Boolean(profilePhotoStorageKey),
@@ -580,7 +710,12 @@ export class DoctorsService {
         throw err;
       }
 
-      const { profilePhotoStorageKey: _omit, ...legacySelect } = DOCTOR_PROFILE_SELECT;
+      const {
+        profilePhotoStorageKey: _omit,
+        practiceLatitude: _omitLat,
+        practiceLongitude: _omitLon,
+        ...legacySelect
+      } = DOCTOR_PROFILE_SELECT;
       const doctor = await this.db.doctorProfile.findUnique({
         where: { userId },
         select: legacySelect,
@@ -593,6 +728,8 @@ export class DoctorsService {
       const { user, ...rest } = doctor;
       return {
         ...rest,
+        practiceLatitude: null,
+        practiceLongitude: null,
         isVerified:
           doctor.verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE',
         hasProfilePhoto: false,
@@ -692,6 +829,12 @@ export class DoctorsService {
             ...(input.city !== undefined ? { city: input.city } : {}),
             ...(input.area !== undefined ? { area: input.area } : {}),
             ...(input.pinCode !== undefined ? { pinCode: input.pinCode } : {}),
+            ...(input.practiceLatitude !== undefined
+              ? { practiceLatitude: input.practiceLatitude }
+              : {}),
+            ...(input.practiceLongitude !== undefined
+              ? { practiceLongitude: input.practiceLongitude }
+              : {}),
             ...(requiresReverification
               ? {
                   verificationStatus: 'PENDING',
@@ -709,6 +852,13 @@ export class DoctorsService {
           409,
           'Medical registration number and council already exist',
           'REGISTRATION_CONFLICT',
+        );
+      }
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Practice coordinate storage requires the pending database migration.',
+          'SCHEMA_MIGRATION_PENDING',
         );
       }
       throw err;

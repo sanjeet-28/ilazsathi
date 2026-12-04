@@ -2449,3 +2449,270 @@ main {
   font-size: 0.92rem;
   color: var(--color-text);
 }
+
+/* Location Autocomplete, GPS Detection & Nearby Search */
+.location-autocomplete {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.location-autocomplete-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.location-autocomplete-input-wrap input {
+  width: 100%;
+}
+
+.hero-search-field--autocomplete {
+  position: relative;
+}
+
+.hero-search-field--autocomplete .location-autocomplete-input-wrap input {
+  border: none;
+  background: transparent;
+  padding: 0;
+  outline: none;
+  font-size: 0.95rem;
+}
+
+.location-autocomplete-spinner {
+  position: absolute;
+  right: 10px;
+  font-size: 0.78rem;
+  color: var(--color-primary);
+  pointer-events: none;
+}
+
+.location-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(15, 35, 54, 0.12);
+  overflow: hidden;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.location-dropdown-item {
+  width: 100%;
+  text-align: left;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  padding: 10px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: inherit;
+}
+
+.location-dropdown-item:hover,
+.location-dropdown-item:focus-visible {
+  background-color: var(--color-tint);
+  outline: none;
+}
+
+.location-dropdown-primary {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.location-dropdown-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.location-dropdown-status {
+  padding: 12px 14px;
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+}
+
+.location-dropdown-status--error {
+  color: #b91c1c;
+}
+
+.location-dropdown-attribution {
+  padding: 6px 14px;
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+  background-color: #f8fafc;
+}
+
+.hero-location-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.location-gps-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background-color: #ffffff;
+}
+
+.location-gps-btn:hover:not(:disabled) {
+  background-color: var(--color-tint);
+}
+
+.selected-location-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: #e6f6f7;
+  border: 1px solid #b8e3e6;
+  font-size: 0.88rem;
+  color: var(--color-text);
+  width: 100%;
+}
+
+.selected-location-text {
+  flex: 1 1 220px;
+}
+
+.radius-inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.radius-inline-label select {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.btn-link-clear {
+  background: transparent;
+  border: none;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.location-inline-error {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+.osm-attribution-note {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+.location-assist-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: end;
+}
+
+.directory-location-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px auto;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.directory-gps-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.distance-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background-color: #e6f6f7;
+  color: #086972;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid #b8e3e6;
+}
+
+.practice-location-box {
+  padding: 14px 16px;
+  border: 1px solid #b8e3e6;
+  background-color: #f5fbfb;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.practice-location-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.practice-coords-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-coords-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.clinic-confirm-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.clinic-confirm-checkbox input {
+  margin-top: 3px;
+}
+
+@media (max-width: 768px) {
+  .location-assist-row,
+  .directory-location-toolbar {
+    grid-template-columns: 1fr;
+  }
+}

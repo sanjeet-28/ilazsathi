@@ -53,6 +53,24 @@ export const registerDoctorSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{6}$/, 'PIN Code must be a 6-digit number'),
+  practiceLatitude: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number({ message: 'Practice latitude must be a valid number' })
+      .finite('Practice latitude must be a finite number')
+      .min(-90, 'Practice latitude must be between -90 and 90')
+      .max(90, 'Practice latitude must be between -90 and 90')
+      .optional(),
+  ),
+  practiceLongitude: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number({ message: 'Practice longitude must be a valid number' })
+      .finite('Practice longitude must be a finite number')
+      .min(-180, 'Practice longitude must be between -180 and 180')
+      .max(180, 'Practice longitude must be between -180 and 180')
+      .optional(),
+  ),
   specializationIds: z.preprocess(
     (val) => {
       if (Array.isArray(val)) return val;
@@ -75,6 +93,16 @@ export const registerDoctorSchema = z.object({
       .min(1, 'At least one specialization is required')
       .max(5),
   ),
+}).superRefine((data, ctx) => {
+  const hasLat = data.practiceLatitude !== undefined;
+  const hasLon = data.practiceLongitude !== undefined;
+  if (hasLat !== hasLon) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: hasLat ? ['practiceLongitude'] : ['practiceLatitude'],
+      message: 'Both practiceLatitude and practiceLongitude must be provided together',
+    });
+  }
 });
 
 export const loginSchema = z.object({

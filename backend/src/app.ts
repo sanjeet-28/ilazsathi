@@ -6,6 +6,7 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAppointmentsRouter } from './modules/appointments/appointments.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createDoctorsRouter } from './modules/doctors/doctors.routes.js';
+import { createLocationsRouter } from './modules/locations/locations.routes.js';
 import { createReviewsRouter } from './modules/reviews/reviews.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
 import { AppError } from './utils/errors.js';
@@ -61,6 +62,7 @@ export function createApp(config: AppConfig): express.Express {
   );
 
   app.use('/api/v1/specializations', createSpecializationsRouter());
+  app.use('/api/v1/locations', createLocationsRouter());
   app.use('/api/v1/doctors', createDoctorsRouter(jwtConfig));
   app.use('/api/v1/appointments', createAppointmentsRouter(jwtConfig));
   app.use('/api/v1/reviews', createReviewsRouter(jwtConfig));

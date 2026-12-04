@@ -175,12 +175,19 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - When `20261203_profile_photos_and_reviews` is still pending (`P2022`), registration succeeds cleanly (`201`) without leaving partial/duplicate accounts, cleans up orphan photo files, and displays a clear non-blocking dashboard notice (`AuthContext.tsx` `photoNotice` on `PatientDashboardPage.tsx` and `DoctorDashboardPage.tsx`) explaining the photo can be uploaded later.
 - Verified `37/37` backend tests passing, backend & frontend `typecheck` & `build`, and `npm run db:check` (`20261203_profile_photos_and_reviews` still pending, not applied).
 
+### Free Location Detection & Nearby Doctor Search (Complete; Migration Pending Approval)
+- **Backend Location Service (`backend/src/modules/locations/*`, `backend/src/utils/geo.ts`)**: Added `GET /api/v1/locations/suggest?q=...` (min 3 chars, max 6 results, India-only validation) and `GET /api/v1/locations/reverse?lat=...&lon=...` using Node.js native `fetch` against Photon (`https://photon.komoot.io`), 5s request timeout, in-memory TTL caching, `express-rate-limit` (60 req/min), OpenStreetMap attribution, and graceful `503` provider fallback.
+- **Database Schema & Migration (`backend/prisma/schema.prisma`, `backend/prisma/migrations/20261204_doctor_practice_location/migration.sql`)**: Added optional `practiceLatitude` / `practiceLongitude` (`Decimal(9, 6)`) and `DoctorProfile_status_practice_coords_idx` ordered after `20261203_profile_photos_and_reviews` (neither migration applied to `ilazsathi_db`). Added `P2022` schema-pending fallbacks so existing flows keep working.
+- **Doctor Practice Location & Nearby Search**: Updated `registerDoctor`, `getMyProfile`, `updateMyProfile` (paired lat/lon validation), and `GET /api/v1/doctors` (`latitude`, `longitude`, `radiusKm` in `5/10/25/50` km) with bounding-box SQL prefilter, Haversine distance calculation, `distanceKm` rounded to 1 decimal place, distance sorting before pagination, `APPROVED` + `ACTIVE` enforcement, exclusion of doctors without coordinates in radius searches, and strict privacy (exact doctor coordinates never exposed publicly; patient coordinates never persisted).
+- **Frontend Integration**: Added `locationService.ts`, `LocationAutocompleteInput.tsx` (350ms debounce, OSM attribution), `PracticeLocationPicker.tsx` (autocomplete + optional GPS with explicit clinic confirmation), and integrated **Use my current location**, radius selector, distance badges, and manual fallbacks across `HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `RegisterDoctorPage.tsx`, and `DoctorDashboardPage.tsx`.
+- **Verification**: `44/44` backend tests passing (`locations.test.ts` + existing suites), backend & frontend `typecheck` and `build` clean.
+
 ---
 
 ## Current Project Status
 
 ### Completed
-- Phase 0–10, UI Redesign, Dynamic Healthcare Image Library, Width Expansion, Additional Features & Auth Fix complete (`36/36` backend tests passing, clean frontend and backend builds; `20261203_profile_photos_and_reviews` SQL prepared and awaiting approval).
+- Phase 0–10, UI Redesign, Dynamic Healthcare Image Library, Width Expansion, Additional Features, Auth Fix, and Free Location Detection & Nearby Doctor Search complete (`44/44` backend tests passing, clean frontend and backend builds; `20261203_profile_photos_and_reviews` and `20261204_doctor_practice_location` SQL prepared and awaiting approval).
 
 ### GitHub Checkpoints
 - **2026-11-29 16:21:49 +0530** — `2f5ef6d` (`2f5ef6d9181689757fe2386abd9960460c78b891`)

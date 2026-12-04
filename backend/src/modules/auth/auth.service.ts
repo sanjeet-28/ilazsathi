@@ -139,7 +139,7 @@ export class AuthService {
       if (isPrismaMissingSchemaError(err)) {
         throw new AppError(
           503,
-          'Profile photo storage requires the pending database migration. Please register without a photo for now.',
+          'This feature requires a pending database migration. Please register without optional photo or coordinates for now.',
           'SCHEMA_MIGRATION_PENDING',
         );
       }
@@ -258,6 +258,12 @@ export class AuthService {
                 city: input.city,
                 area: input.area,
                 pinCode: input.pinCode,
+                ...(input.practiceLatitude !== undefined && input.practiceLongitude !== undefined
+                  ? {
+                      practiceLatitude: input.practiceLatitude,
+                      practiceLongitude: input.practiceLongitude,
+                    }
+                  : {}),
                 verificationStatus: 'PENDING',
                 specializations: {
                   create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
@@ -312,7 +318,7 @@ export class AuthService {
       if (isPrismaMissingSchemaError(err)) {
         throw new AppError(
           503,
-          'Profile photo storage requires the pending database migration. Please register without a photo for now.',
+          'This feature requires a pending database migration. Please register without optional photo or coordinates for now.',
           'SCHEMA_MIGRATION_PENDING',
         );
       }

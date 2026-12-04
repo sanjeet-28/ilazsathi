@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
+import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
@@ -35,6 +36,9 @@ export function RegisterDoctorPage() {
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
+  const [practiceLatitude, setPracticeLatitude] = useState<number | null>(null);
+  const [practiceLongitude, setPracticeLongitude] = useState<number | null>(null);
+  const [clinicConfirmed, setClinicConfirmed] = useState(false);
   const [bio, setBio] = useState('');
   const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
@@ -140,6 +144,17 @@ export function RegisterDoctorPage() {
       return;
     }
 
+    if (
+      practiceLatitude !== null &&
+      practiceLongitude !== null &&
+      !clinicConfirmed
+    ) {
+      setErrorMessage(
+        'Please confirm that the detected GPS location represents your clinic / practice address, or clear the coordinates.',
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const feeNumber = consultationFee.trim() ? Number(consultationFee.trim()) : undefined;
@@ -159,6 +174,9 @@ export function RegisterDoctorPage() {
         city: city.trim(),
         area: area.trim(),
         pinCode: pinCode.trim(),
+        ...(practiceLatitude !== null && practiceLongitude !== null && clinicConfirmed
+          ? { practiceLatitude, practiceLongitude }
+          : {}),
         specializationIds: selectedSpecIds,
         profilePhoto,
       });
@@ -404,6 +422,24 @@ export function RegisterDoctorPage() {
                   )}
                 </div>
               </div>
+
+              <PracticeLocationPicker
+                idPrefix="reg-doc"
+                practiceLatitude={practiceLatitude}
+                practiceLongitude={practiceLongitude}
+                clinicConfirmed={clinicConfirmed}
+                onFillAddress={(patch) => {
+                  if (patch.city !== undefined) setCity(patch.city);
+                  if (patch.area !== undefined) setArea(patch.area);
+                  if (patch.pinCode !== undefined) setPinCode(patch.pinCode);
+                }}
+                onChangeCoordinates={(lat, lon, confirmed) => {
+                  setPracticeLatitude(lat);
+                  setPracticeLongitude(lon);
+                  setClinicConfirmed(confirmed);
+                }}
+                onChangeConfirmed={setClinicConfirmed}
+              />
 
               <ProfilePhotoPicker
                 id="doc-profile-photo"

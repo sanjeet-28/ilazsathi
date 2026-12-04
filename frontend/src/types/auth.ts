@@ -24,6 +24,8 @@ export interface DoctorProfileDto {
   city: string;
   area: string;
   pinCode: string;
+  practiceLatitude?: number | null;
+  practiceLongitude?: number | null;
   verificationStatus: VerificationStatus;
   isVerified?: boolean;
   hasProfilePhoto?: boolean;
@@ -72,6 +74,8 @@ export interface RegisterDoctorPayload {
   city: string;
   area: string;
   pinCode: string;
+  practiceLatitude?: number;
+  practiceLongitude?: number;
   specializationIds: string[];
   profilePhoto?: File | null;
 }
