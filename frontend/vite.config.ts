@@ -6,7 +6,7 @@ export default defineConfig({
 
   server: {
     allowedHosts: [
-      'compression-venice-echo-terrace.trycloudflare.com'
+      'anna-measured-yourself-chelsea.trycloudflare.com'
     ]
   }
 })
