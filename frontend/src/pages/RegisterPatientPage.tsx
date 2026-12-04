@@ -2,14 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
-import { PasswordField } from '../components/PasswordField';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
-import {
-  hasMinPasswordLength,
-  PASSWORD_MIN_LENGTH_MESSAGE,
-} from '../utils/passwordValidation';
 
 export function RegisterPatientPage() {
   const { registerPatient } = useAuth();
@@ -18,8 +13,6 @@ export function RegisterPatientPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
@@ -45,33 +38,23 @@ export function RegisterPatientPage() {
       return;
     }
 
-    if (!hasMinPasswordLength(password)) {
-      setErrorMessage(PASSWORD_MIN_LENGTH_MESSAGE);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage('Password and confirm password do not match.');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
+      const trimmedEmail = email.trim().toLowerCase();
       const outcome = await registerPatient({
         fullName: fullName.trim(),
-        email: email.trim().toLowerCase(),
+        email: trimmedEmail,
         phone: phone.trim(),
-        password,
         profilePhoto,
       });
-      navigate(`/verify-email?email=${encodeURIComponent(outcome.user.email)}`, {
+      navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`, {
         replace: true,
         state: {
           registered: true,
-          email: outcome.user.email,
-          role: outcome.user.role,
+          email: trimmedEmail,
+          role: 'PATIENT',
           verificationEmailSent: outcome.verificationEmailSent,
-          photoNotice: outcome.photoNotice,
+          message: outcome.message,
         },
       });
     } catch (err) {
@@ -159,31 +142,9 @@ export function RegisterPatientPage() {
                 )}
               </div>
 
-              <div className="field-group">
-                <label htmlFor="patient-password">Password</label>
-                <PasswordField
-                  id="patient-password"
-                  autoComplete="new-password"
-                  placeholder="At least 5 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                {fieldErrors.password?.[0] && (
-                  <span className="field-error">{fieldErrors.password[0]}</span>
-                )}
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="patient-confirmPassword">Confirm Password</label>
-                <PasswordField
-                  id="patient-confirmPassword"
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                />
+              <div className="form-feedback form-feedback--info" role="note">
+                No password is needed yet. After you submit, we will send a verification link to
+                your email so the email owner can confirm these details and create their password.
               </div>
 
               <ProfilePhotoPicker
@@ -197,7 +158,7 @@ export function RegisterPatientPage() {
                 className="btn btn-primary btn-block"
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Creating account...' : 'Create Patient Account'}
+                {isSubmitting ? 'Sending verification link...' : 'Continue to Email Verification'}
               </button>
             </form>
 

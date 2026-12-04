@@ -17,7 +17,6 @@ const passwordSchema = z
 
 export const registerPatientSchema = z.object({
   email: emailSchema,
-  password: passwordSchema,
   fullName: z.string().trim().min(2, 'Full name is required').max(150),
   phone: z
     .string()
@@ -27,7 +26,6 @@ export const registerPatientSchema = z.object({
 
 export const registerDoctorSchema = z.object({
   email: emailSchema,
-  password: passwordSchema,
   fullName: z.string().trim().min(2, 'Full name is required').max(150),
   qualification: z.string().trim().min(2, 'Qualification is required').max(255),
   registrationNumber: z.string().trim().min(2, 'Registration number is required').max(100),
@@ -118,6 +116,21 @@ export const verifyEmailConfirmSchema = z.object({
   token: z.string().trim().min(32, 'Invalid verification token').max(256),
 });
 
+export const pendingTokenSchema = z.object({
+  token: z.string().trim().min(32, 'Invalid verification token').max(256),
+});
+
+export const confirmPendingRegistrationSchema = z
+  .object({
+    token: z.string().trim().min(32, 'Invalid verification token').max(256),
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm your password'),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Password and confirm password do not match',
+  });
+
 export const resetPasswordSchema = z
   .object({
     token: z.string().trim().min(32, 'Invalid reset token').max(256),
@@ -148,5 +161,7 @@ export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type EmailRequestInput = z.infer<typeof emailRequestSchema>;
 export type VerifyEmailConfirmInput = z.infer<typeof verifyEmailConfirmSchema>;
+export type PendingTokenInput = z.infer<typeof pendingTokenSchema>;
+export type ConfirmPendingRegistrationInput = z.infer<typeof confirmPendingRegistrationSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

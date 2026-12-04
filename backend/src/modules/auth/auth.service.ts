@@ -12,12 +12,15 @@ import {
   signAccessToken,
   type JwtConfig,
 } from '../../utils/tokens.js';
-import type {
-  ChangePasswordInput,
-  LoginInput,
-  RegisterDoctorInput,
-  RegisterPatientInput,
-  ResetPasswordInput,
+import {
+  registerDoctorSchema,
+  registerPatientSchema,
+  type ChangePasswordInput,
+  type ConfirmPendingRegistrationInput,
+  type LoginInput,
+  type RegisterDoctorInput,
+  type RegisterPatientInput,
+  type ResetPasswordInput,
 } from './auth.validators.js';
 
 export interface SessionMeta {
@@ -53,13 +56,23 @@ export interface AuthResult {
 }
 
 export interface RegistrationResult {
-  user: PublicUserDto;
   requiresEmailVerification: true;
   verificationEmailSent: boolean;
-  doctorVerificationStatus?: VerificationStatus;
-  photoUploadStatus?: 'SAVED' | 'PENDING_MIGRATION';
-  photoUploadMessage?: string;
+  message: string;
 }
+
+export interface PendingRegistrationSummary {
+  email: string;
+  role: 'PATIENT' | 'DOCTOR';
+  fullName: string;
+  details: Record<string, string>;
+  expiresAt: Date;
+}
+
+const GENERIC_PENDING_REGISTRATION_MESSAGE =
+  'If this email is eligible, a verification link has been sent. Please check your inbox to confirm your details and create a password.';
+const PENDING_REGISTRATION_TTL_MS = 24 * 60 * 60 * 1000;
+const RESEND_COOLDOWN_MS = 60 * 1000;
 
 // Constant-time dummy Argon2id hash used when login email does not exist.
 const DUMMY_ARGON2_HASH =
@@ -76,105 +89,186 @@ export class AuthService {
     private readonly emailSender?: EmailSender,
   ) {}
 
+  private async cleanupExpiredPendingRegistrations(now: Date = new Date()): Promise<void> {
+    if (typeof this.db.pendingRegistration?.findMany !== 'function') {
+      return;
+    }
+    try {
+      const expired = await this.db.pendingRegistration.findMany({
+        where: {
+          OR: [{ expiresAt: { lte: now } }, { consumedAt: { not: null } }],
+        },
+        select: { id: true, stagedPhotoStorageKey: true },
+        take: 25,
+      });
+      if (expired.length === 0) return;
+
+      for (const row of expired) {
+        if (row.stagedPhotoStorageKey) {
+          await safeUnlink(resolveSafeProfilePhotoPath(row.stagedPhotoStorageKey)).catch(() => {});
+        }
+      }
+      await this.db.pendingRegistration.deleteMany({
+        where: { id: { in: expired.map((r) => r.id) } },
+      });
+    } catch {
+      // Non-blocking cleanup
+    }
+  }
+
+  private async sendPendingVerificationEmail(
+    email: string,
+    role: 'PATIENT' | 'DOCTOR',
+    fullName: string,
+    rawToken: string,
+  ): Promise<boolean> {
+    if (!this.emailSender?.isConfigured()) {
+      return false;
+    }
+    const baseUrl = (this.config.appBaseUrl || 'http://localhost:5173').replace(/\/+$/, '');
+    const verifyUrl = `${baseUrl}/verify-email#token=${encodeURIComponent(rawToken)}`;
+    const roleLabel = role === 'DOCTOR' ? 'Doctor' : 'Patient';
+
+    await this.emailSender.sendMail({
+      to: email,
+      subject: `Confirm your ilajsathi.com ${roleLabel} registration`,
+      text: `A ${roleLabel} registration was requested on ilajsathi.com for ${fullName} (${email}).\n\nIf you requested this registration, open the link below within 24 hours to review your details, create your password, and complete registration:\n\n${verifyUrl}\n\nIf you did not request this, you can safely ignore this email—no account has been created.`,
+      html: renderBrandedEmailHtml({
+        heading: `Confirm your ${roleLabel} registration`,
+        paragraphs: [
+          `A ${roleLabel} registration was requested on ilajsathi.com for ${fullName} (${email}).`,
+          'No account has been created yet. Click the button below within 24 hours to review your registration details, create your password, and complete sign-up.',
+        ],
+        actionLabel: 'Review & Complete Registration',
+        actionUrl: verifyUrl,
+        footerNote:
+          'If you did not request this registration, please ignore this email. No account will be created without your confirmation.',
+      }),
+    });
+    return true;
+  }
+
   async registerPatient(
     input: RegisterPatientInput,
     _meta: SessionMeta,
     photo?: ProfilePhotoMeta,
+    now: Date = new Date(),
   ): Promise<RegistrationResult> {
-    const existing = await this.db.user.findUnique({
+    void this.cleanupExpiredPendingRegistrations(now);
+
+    const existingUser = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
     });
-    if (existing) {
+    if (existingUser) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
+      return {
+        requiresEmailVerification: true,
+        verificationEmailSent: false,
+        message: GENERIC_PENDING_REGISTRATION_MESSAGE,
+      };
+    }
+
+    const existingPending = await this.db.pendingRegistration.findUnique({
+      where: { email: input.email },
+      select: {
+        id: true,
+        stagedPhotoStorageKey: true,
+        updatedAt: true,
+        consumedAt: true,
+        expiresAt: true,
+      },
+    });
+    if (
+      existingPending &&
+      existingPending.consumedAt === null &&
+      existingPending.expiresAt > now &&
+      now.getTime() - existingPending.updatedAt.getTime() < RESEND_COOLDOWN_MS
+    ) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
       throw new AppError(
-        409,
-        'Unable to complete registration with the provided details.',
-        'REGISTRATION_CONFLICT',
+        429,
+        'Please wait 60 seconds before requesting another verification email.',
+        'VERIFICATION_COOLDOWN',
       );
     }
 
-    const passwordHash = await hashPassword(input.password);
+    const rawToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(rawToken);
+    const expiresAt = new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS);
+    const payload = {
+      email: input.email,
+      fullName: input.fullName,
+      phone: input.phone,
+    };
 
-    let user;
     try {
-      user = await this.db.user.create({
-        data: {
+      await this.db.pendingRegistration.upsert({
+        where: { email: input.email },
+        create: {
           email: input.email,
-          passwordHash,
           role: 'PATIENT',
-          accountStatus: 'ACTIVE',
-          patientProfile: {
-            create: {
-              fullName: input.fullName,
-              phone: input.phone,
-            },
-          },
+          payload,
+          tokenHash,
+          stagedPhotoStorageKey: photo?.storageKey ?? null,
+          stagedPhotoMimeType: photo?.mimeType ?? null,
+          expiresAt,
         },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          accountStatus: true,
+        update: {
+          role: 'PATIENT',
+          payload,
+          tokenHash,
+          stagedPhotoStorageKey:
+            photo?.storageKey ?? existingPending?.stagedPhotoStorageKey ?? null,
+          stagedPhotoMimeType: photo?.mimeType ?? null,
+          expiresAt,
+          consumedAt: null,
         },
       });
     } catch (err) {
-      if (isPrismaUniqueError(err)) {
-        throw new AppError(
-          409,
-          'Unable to complete registration with the provided details.',
-          'REGISTRATION_CONFLICT',
-        );
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
       }
       if (isPrismaMissingSchemaError(err)) {
         throw new AppError(
           503,
-          'This feature requires a pending database migration. Please register without optional photo or coordinates for now.',
+          'Pending registration storage requires the pending database migration.',
           'SCHEMA_MIGRATION_PENDING',
         );
       }
       throw err;
     }
 
-    let photoUploadStatus: RegistrationResult['photoUploadStatus'];
-    let photoUploadMessage: string | undefined;
-    if (photo) {
-      try {
-        await this.db.patientProfile.update({
-          where: { userId: user.id },
-          data: {
-            profilePhotoStorageKey: photo.storageKey,
-            profilePhotoMimeType: photo.mimeType,
-          },
-        });
-        photoUploadStatus = 'SAVED';
-      } catch (err) {
-        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
-        if (isPrismaMissingSchemaError(err)) {
-          photoUploadStatus = 'PENDING_MIGRATION';
-          photoUploadMessage =
-            'Account created successfully. Profile photo storage requires the pending database migration, so you can upload your photo later from your dashboard.';
-        } else {
-          throw err;
-        }
-      }
+    if (
+      photo &&
+      existingPending?.stagedPhotoStorageKey &&
+      existingPending.stagedPhotoStorageKey !== photo.storageKey
+    ) {
+      await safeUnlink(resolveSafeProfilePhotoPath(existingPending.stagedPhotoStorageKey)).catch(
+        () => {},
+      );
     }
 
     let verificationEmailSent = false;
     try {
-      const outcome = await this.requestEmailVerification(user.email, new Date(), {
-        skipCooldown: true,
-      });
-      verificationEmailSent = outcome.delivered;
+      verificationEmailSent = await this.sendPendingVerificationEmail(
+        input.email,
+        'PATIENT',
+        input.fullName,
+        rawToken,
+      );
     } catch {
       verificationEmailSent = false;
     }
 
     return {
-      user,
       requiresEmailVerification: true,
       verificationEmailSent,
-      ...(photoUploadStatus ? { photoUploadStatus } : {}),
-      ...(photoUploadMessage ? { photoUploadMessage } : {}),
+      message: GENERIC_PENDING_REGISTRATION_MESSAGE,
     };
   }
 
@@ -182,17 +276,23 @@ export class AuthService {
     input: RegisterDoctorInput,
     _meta: SessionMeta,
     photo?: ProfilePhotoMeta,
+    now: Date = new Date(),
   ): Promise<RegistrationResult> {
+    void this.cleanupExpiredPendingRegistrations(now);
+
     const existingEmail = await this.db.user.findUnique({
       where: { email: input.email },
       select: { id: true },
     });
     if (existingEmail) {
-      throw new AppError(
-        409,
-        'Unable to complete registration with the provided details.',
-        'REGISTRATION_CONFLICT',
-      );
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
+      return {
+        requiresEmailVerification: true,
+        verificationEmailSent: false,
+        message: GENERIC_PENDING_REGISTRATION_MESSAGE,
+      };
     }
 
     const existingReg = await this.db.doctorProfile.findUnique({
@@ -205,6 +305,9 @@ export class AuthService {
       select: { id: true },
     });
     if (existingReg) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
       throw new AppError(
         409,
         'Unable to complete registration with the provided details.',
@@ -218,122 +321,126 @@ export class AuthService {
       select: { id: true },
     });
     if (validSpecs.length !== uniqueSpecIds.length) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
       throw new AppError(400, 'One or more specializations are invalid', 'INVALID_SPECIALIZATION');
     }
 
-    const passwordHash = await hashPassword(input.password);
+    const existingPending = await this.db.pendingRegistration.findUnique({
+      where: { email: input.email },
+      select: {
+        id: true,
+        stagedPhotoStorageKey: true,
+        updatedAt: true,
+        consumedAt: true,
+        expiresAt: true,
+      },
+    });
+    if (
+      existingPending &&
+      existingPending.consumedAt === null &&
+      existingPending.expiresAt > now &&
+      now.getTime() - existingPending.updatedAt.getTime() < RESEND_COOLDOWN_MS
+    ) {
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
+      }
+      throw new AppError(
+        429,
+        'Please wait 60 seconds before requesting another verification email.',
+        'VERIFICATION_COOLDOWN',
+      );
+    }
 
-    let user;
-    let verificationStatus;
+    const rawToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(rawToken);
+    const expiresAt = new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS);
+    const payload = {
+      email: input.email,
+      fullName: input.fullName,
+      qualification: input.qualification,
+      registrationNumber: input.registrationNumber,
+      registrationCouncil: input.registrationCouncil,
+      experienceYears: input.experienceYears,
+      ...(input.bio !== undefined ? { bio: input.bio } : {}),
+      ...(input.consultationFee !== undefined ? { consultationFee: input.consultationFee } : {}),
+      consultationDurationMin: input.consultationDurationMin,
+      city: input.city,
+      area: input.area,
+      pinCode: input.pinCode,
+      ...(input.practiceLatitude !== undefined && input.practiceLongitude !== undefined
+        ? {
+            practiceLatitude: input.practiceLatitude,
+            practiceLongitude: input.practiceLongitude,
+          }
+        : {}),
+      specializationIds: uniqueSpecIds,
+    };
+
     try {
-      const createdUser = await this.db.user.create({
-        data: {
+      await this.db.pendingRegistration.upsert({
+        where: { email: input.email },
+        create: {
           email: input.email,
-          passwordHash,
           role: 'DOCTOR',
-          accountStatus: 'ACTIVE',
-          doctorProfile: {
-            create: {
-              fullName: input.fullName,
-              qualification: input.qualification,
-              registrationNumber: input.registrationNumber,
-              registrationCouncil: input.registrationCouncil,
-              experienceYears: input.experienceYears,
-              bio: input.bio,
-              consultationFee: input.consultationFee,
-              consultationDurationMin: input.consultationDurationMin,
-              city: input.city,
-              area: input.area,
-              pinCode: input.pinCode,
-              ...(input.practiceLatitude !== undefined && input.practiceLongitude !== undefined
-                ? {
-                    practiceLatitude: input.practiceLatitude,
-                    practiceLongitude: input.practiceLongitude,
-                  }
-                : {}),
-              verificationStatus: 'PENDING',
-              specializations: {
-                create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
-              },
-            },
-          },
+          payload,
+          tokenHash,
+          stagedPhotoStorageKey: photo?.storageKey ?? null,
+          stagedPhotoMimeType: photo?.mimeType ?? null,
+          expiresAt,
         },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          accountStatus: true,
-          doctorProfile: {
-            select: { verificationStatus: true },
-          },
+        update: {
+          role: 'DOCTOR',
+          payload,
+          tokenHash,
+          stagedPhotoStorageKey:
+            photo?.storageKey ?? existingPending?.stagedPhotoStorageKey ?? null,
+          stagedPhotoMimeType: photo?.mimeType ?? null,
+          expiresAt,
+          consumedAt: null,
         },
       });
-      user = {
-        id: createdUser.id,
-        email: createdUser.email,
-        role: createdUser.role,
-        accountStatus: createdUser.accountStatus,
-      };
-      verificationStatus = createdUser.doctorProfile?.verificationStatus;
     } catch (err) {
-      if (isPrismaUniqueError(err)) {
-        throw new AppError(
-          409,
-          'Unable to complete registration with the provided details.',
-          'REGISTRATION_CONFLICT',
-        );
+      if (photo) {
+        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
       }
       if (isPrismaMissingSchemaError(err)) {
         throw new AppError(
           503,
-          'This feature requires a pending database migration. Please register without optional photo or coordinates for now.',
+          'Pending registration storage requires the pending database migration.',
           'SCHEMA_MIGRATION_PENDING',
         );
       }
       throw err;
     }
 
-    let photoUploadStatus: RegistrationResult['photoUploadStatus'];
-    let photoUploadMessage: string | undefined;
-    if (photo) {
-      try {
-        await this.db.doctorProfile.update({
-          where: { userId: user.id },
-          data: {
-            profilePhotoStorageKey: photo.storageKey,
-            profilePhotoMimeType: photo.mimeType,
-          },
-        });
-        photoUploadStatus = 'SAVED';
-      } catch (err) {
-        await safeUnlink(resolveSafeProfilePhotoPath(photo.storageKey)).catch(() => {});
-        if (isPrismaMissingSchemaError(err)) {
-          photoUploadStatus = 'PENDING_MIGRATION';
-          photoUploadMessage =
-            'Account created successfully. Profile photo storage requires the pending database migration, so you can upload your photo later from your dashboard.';
-        } else {
-          throw err;
-        }
-      }
+    if (
+      photo &&
+      existingPending?.stagedPhotoStorageKey &&
+      existingPending.stagedPhotoStorageKey !== photo.storageKey
+    ) {
+      await safeUnlink(resolveSafeProfilePhotoPath(existingPending.stagedPhotoStorageKey)).catch(
+        () => {},
+      );
     }
 
     let verificationEmailSent = false;
     try {
-      const outcome = await this.requestEmailVerification(user.email, new Date(), {
-        skipCooldown: true,
-      });
-      verificationEmailSent = outcome.delivered;
+      verificationEmailSent = await this.sendPendingVerificationEmail(
+        input.email,
+        'DOCTOR',
+        input.fullName,
+        rawToken,
+      );
     } catch {
       verificationEmailSent = false;
     }
 
     return {
-      user,
       requiresEmailVerification: true,
       verificationEmailSent,
-      doctorVerificationStatus: verificationStatus,
-      ...(photoUploadStatus ? { photoUploadStatus } : {}),
-      ...(photoUploadMessage ? { photoUploadMessage } : {}),
+      message: GENERIC_PENDING_REGISTRATION_MESSAGE,
     };
   }
 
@@ -772,6 +879,311 @@ export class AuthService {
     return { hasProfilePhoto: true };
   }
 
+  async inspectPendingRegistration(
+    rawToken: string,
+    now: Date = new Date(),
+  ): Promise<PendingRegistrationSummary> {
+    const tokenHash = hashRefreshToken(rawToken);
+    const pending = await this.db.pendingRegistration.findUnique({
+      where: { tokenHash },
+      select: {
+        email: true,
+        role: true,
+        payload: true,
+        expiresAt: true,
+        consumedAt: true,
+      },
+    });
+
+    if (!pending) {
+      throw new AppError(
+        400,
+        'Verification link is invalid or has already been completed.',
+        'INVALID_VERIFICATION_TOKEN',
+      );
+    }
+
+    if (pending.consumedAt !== null) {
+      throw new AppError(
+        400,
+        'This verification link has already been used.',
+        'VERIFICATION_TOKEN_USED',
+      );
+    }
+
+    if (pending.expiresAt <= now) {
+      throw new AppError(
+        400,
+        'This verification link has expired. Please submit your registration again.',
+        'VERIFICATION_TOKEN_EXPIRED',
+      );
+    }
+
+    if (pending.role !== 'PATIENT' && pending.role !== 'DOCTOR') {
+      throw new AppError(400, 'Invalid registration role.', 'INVALID_VERIFICATION_TOKEN');
+    }
+
+    const payloadObj =
+      typeof pending.payload === 'object' && pending.payload !== null
+        ? (pending.payload as Record<string, unknown>)
+        : {};
+    const fullName = typeof payloadObj.fullName === 'string' ? payloadObj.fullName : '';
+
+    const details: Record<string, string> =
+      pending.role === 'PATIENT'
+        ? {
+            ...(typeof payloadObj.phone === 'string' ? { phone: payloadObj.phone } : {}),
+          }
+        : {
+            ...(typeof payloadObj.qualification === 'string'
+              ? { qualification: payloadObj.qualification }
+              : {}),
+            ...(typeof payloadObj.city === 'string' ? { city: payloadObj.city } : {}),
+            ...(typeof payloadObj.area === 'string' ? { area: payloadObj.area } : {}),
+            ...(typeof payloadObj.pinCode === 'string' ? { pinCode: payloadObj.pinCode } : {}),
+          };
+
+    return {
+      email: pending.email,
+      role: pending.role,
+      fullName,
+      details,
+      expiresAt: pending.expiresAt,
+    };
+  }
+
+  async confirmPendingRegistration(
+    input: ConfirmPendingRegistrationInput,
+    now: Date = new Date(),
+  ): Promise<{
+    user: PublicUserDto;
+    doctorVerificationStatus?: VerificationStatus;
+    photoAttached: boolean;
+  }> {
+    const tokenHash = hashRefreshToken(input.token);
+    const passwordHash = await hashPassword(input.password);
+
+    const createdResult = await this.db.$transaction(async (tx) => {
+      const pending = await tx.pendingRegistration.findUnique({
+        where: { tokenHash },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          payload: true,
+          stagedPhotoStorageKey: true,
+          stagedPhotoMimeType: true,
+          expiresAt: true,
+          consumedAt: true,
+        },
+      });
+
+      if (!pending) {
+        throw new AppError(
+          400,
+          'Verification link is invalid or has already been completed.',
+          'INVALID_VERIFICATION_TOKEN',
+        );
+      }
+
+      if (pending.consumedAt !== null) {
+        throw new AppError(
+          400,
+          'This verification link has already been used.',
+          'VERIFICATION_TOKEN_USED',
+        );
+      }
+
+      if (pending.expiresAt <= now) {
+        throw new AppError(
+          400,
+          'This verification link has expired. Please submit your registration again.',
+          'VERIFICATION_TOKEN_EXPIRED',
+        );
+      }
+
+      if (pending.role !== 'PATIENT' && pending.role !== 'DOCTOR') {
+        throw new AppError(400, 'Invalid registration role.', 'INVALID_VERIFICATION_TOKEN');
+      }
+
+      const existingUser = await tx.user.findUnique({
+        where: { email: pending.email },
+        select: { id: true },
+      });
+      if (existingUser) {
+        throw new AppError(
+          409,
+          'An account with this email address already exists.',
+          'REGISTRATION_CONFLICT',
+        );
+      }
+
+      const claimed = await tx.pendingRegistration.updateMany({
+        where: { id: pending.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(
+          400,
+          'This verification link has already been used.',
+          'VERIFICATION_TOKEN_USED',
+        );
+      }
+
+      const hasStagedPhoto = Boolean(
+        pending.stagedPhotoStorageKey && pending.stagedPhotoMimeType,
+      );
+
+      let createdUser: PublicUserDto;
+      let doctorVerificationStatus: VerificationStatus | undefined;
+
+      if (pending.role === 'PATIENT') {
+        const parsedPatient = registerPatientSchema.safeParse(pending.payload);
+        if (!parsedPatient.success) {
+          throw new AppError(
+            400,
+            'Pending patient registration details are invalid.',
+            'VALIDATION_ERROR',
+          );
+        }
+
+        createdUser = await tx.user.create({
+          data: {
+            email: pending.email,
+            passwordHash,
+            role: 'PATIENT',
+            accountStatus: 'ACTIVE',
+            emailVerifiedAt: now,
+            patientProfile: {
+              create: {
+                fullName: parsedPatient.data.fullName,
+                phone: parsedPatient.data.phone,
+                ...(hasStagedPhoto
+                  ? {
+                      profilePhotoStorageKey: pending.stagedPhotoStorageKey!,
+                      profilePhotoMimeType: pending.stagedPhotoMimeType!,
+                    }
+                  : {}),
+              },
+            },
+          },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            accountStatus: true,
+          },
+        });
+      } else {
+        const parsedDoctor = registerDoctorSchema.safeParse(pending.payload);
+        if (!parsedDoctor.success) {
+          throw new AppError(
+            400,
+            'Pending doctor registration details are invalid.',
+            'VALIDATION_ERROR',
+          );
+        }
+
+        const uniqueSpecIds = [...new Set(parsedDoctor.data.specializationIds)];
+        const validSpecs = await tx.specialization.findMany({
+          where: { id: { in: uniqueSpecIds }, isActive: true },
+          select: { id: true },
+        });
+        if (validSpecs.length !== uniqueSpecIds.length) {
+          throw new AppError(
+            400,
+            'One or more specializations are invalid.',
+            'INVALID_SPECIALIZATION',
+          );
+        }
+
+        const docUser = await tx.user.create({
+          data: {
+            email: pending.email,
+            passwordHash,
+            role: 'DOCTOR',
+            accountStatus: 'ACTIVE',
+            emailVerifiedAt: now,
+            doctorProfile: {
+              create: {
+                fullName: parsedDoctor.data.fullName,
+                qualification: parsedDoctor.data.qualification,
+                registrationNumber: parsedDoctor.data.registrationNumber,
+                registrationCouncil: parsedDoctor.data.registrationCouncil,
+                experienceYears: parsedDoctor.data.experienceYears,
+                bio: parsedDoctor.data.bio,
+                consultationFee: parsedDoctor.data.consultationFee,
+                consultationDurationMin: parsedDoctor.data.consultationDurationMin,
+                city: parsedDoctor.data.city,
+                area: parsedDoctor.data.area,
+                pinCode: parsedDoctor.data.pinCode,
+                ...(parsedDoctor.data.practiceLatitude !== undefined &&
+                parsedDoctor.data.practiceLongitude !== undefined
+                  ? {
+                      practiceLatitude: parsedDoctor.data.practiceLatitude,
+                      practiceLongitude: parsedDoctor.data.practiceLongitude,
+                    }
+                  : {}),
+                ...(hasStagedPhoto
+                  ? {
+                      profilePhotoStorageKey: pending.stagedPhotoStorageKey!,
+                      profilePhotoMimeType: pending.stagedPhotoMimeType!,
+                    }
+                  : {}),
+                verificationStatus: 'PENDING',
+                specializations: {
+                  create: uniqueSpecIds.map((specializationId) => ({ specializationId })),
+                },
+              },
+            },
+          },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            accountStatus: true,
+            doctorProfile: {
+              select: { verificationStatus: true },
+            },
+          },
+        });
+        createdUser = {
+          id: docUser.id,
+          email: docUser.email,
+          role: docUser.role,
+          accountStatus: docUser.accountStatus,
+        };
+        doctorVerificationStatus = docUser.doctorProfile?.verificationStatus;
+      }
+
+      await tx.pendingRegistration.delete({ where: { id: pending.id } });
+
+      return {
+        user: createdUser,
+        doctorVerificationStatus,
+        photoAttached: hasStagedPhoto,
+      };
+    });
+
+    return createdResult;
+  }
+
+  async cancelPendingRegistration(rawToken: string): Promise<void> {
+    const tokenHash = hashRefreshToken(rawToken);
+    const pending = await this.db.pendingRegistration.findUnique({
+      where: { tokenHash },
+      select: { id: true, stagedPhotoStorageKey: true },
+    });
+    if (!pending) {
+      return;
+    }
+
+    await this.db.pendingRegistration.delete({ where: { id: pending.id } });
+    if (pending.stagedPhotoStorageKey) {
+      await safeUnlink(resolveSafeProfilePhotoPath(pending.stagedPhotoStorageKey)).catch(() => {});
+    }
+  }
+
   async requestEmailVerification(
     email: string,
     now: Date = new Date(),
@@ -782,7 +1194,58 @@ export class AuthService {
       select: { id: true, email: true, emailVerifiedAt: true, accountStatus: true },
     });
 
-    if (!user || user.emailVerifiedAt !== null || user.accountStatus === 'SUSPENDED') {
+    if (!user) {
+      if (typeof this.db.pendingRegistration?.findUnique !== 'function') {
+        return { delivered: false };
+      }
+      const pending = await this.db.pendingRegistration.findUnique({
+        where: { email },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          payload: true,
+          updatedAt: true,
+          consumedAt: true,
+          expiresAt: true,
+        },
+      });
+      if (!pending || pending.consumedAt !== null || (pending.role !== 'PATIENT' && pending.role !== 'DOCTOR')) {
+        return { delivered: false };
+      }
+      if (!options.skipCooldown && now.getTime() - pending.updatedAt.getTime() < RESEND_COOLDOWN_MS) {
+        throw new AppError(
+          429,
+          'Please wait 60 seconds before requesting another verification email.',
+          'VERIFICATION_COOLDOWN',
+        );
+      }
+
+      const rawToken = generateRefreshToken();
+      const tokenHash = hashRefreshToken(rawToken);
+      const expiresAt = new Date(now.getTime() + PENDING_REGISTRATION_TTL_MS);
+      await this.db.pendingRegistration.update({
+        where: { id: pending.id },
+        data: { tokenHash, expiresAt },
+      });
+
+      const payloadObj =
+        typeof pending.payload === 'object' && pending.payload !== null
+          ? (pending.payload as Record<string, unknown>)
+          : {};
+      const fullName =
+        typeof payloadObj.fullName === 'string' ? payloadObj.fullName : pending.email;
+
+      const delivered = await this.sendPendingVerificationEmail(
+        pending.email,
+        pending.role,
+        fullName,
+        rawToken,
+      );
+      return { delivered };
+    }
+
+    if (user.emailVerifiedAt !== null || user.accountStatus === 'SUSPENDED') {
       return { delivered: false };
     }
 

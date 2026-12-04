@@ -9,8 +9,10 @@ import {
 import type { AuthService, ProfilePhotoMeta } from './auth.service.js';
 import {
   changePasswordSchema,
+  confirmPendingRegistrationSchema,
   emailRequestSchema,
   loginSchema,
+  pendingTokenSchema,
   registerDoctorSchema,
   registerPatientSchema,
   resetPasswordSchema,
@@ -74,15 +76,10 @@ export class AuthController {
       );
       res.status(201).json({
         success: true,
-        message: result.verificationEmailSent
-          ? 'Registration successful. Please check your email to verify your account before signing in.'
-          : 'Account created. Please verify your email address before signing in.',
+        message: result.message,
         data: {
-          user: result.user,
           requiresEmailVerification: result.requiresEmailVerification,
           verificationEmailSent: result.verificationEmailSent,
-          ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
-          ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
       });
     } catch (err) {
@@ -116,16 +113,10 @@ export class AuthController {
       );
       res.status(201).json({
         success: true,
-        message: result.verificationEmailSent
-          ? 'Doctor registration submitted. Please check your email to verify your account before signing in.'
-          : 'Doctor account created. Please verify your email address before signing in.',
+        message: result.message,
         data: {
-          user: result.user,
-          verificationStatus: result.doctorVerificationStatus,
           requiresEmailVerification: result.requiresEmailVerification,
           verificationEmailSent: result.verificationEmailSent,
-          ...(result.photoUploadStatus ? { photoUploadStatus: result.photoUploadStatus } : {}),
-          ...(result.photoUploadMessage ? { photoUploadMessage: result.photoUploadMessage } : {}),
         },
       });
     } catch (err) {
@@ -269,6 +260,69 @@ export class AuthController {
       if (persistedPhoto) {
         await safeUnlink(resolveSafeProfilePhotoPath(persistedPhoto.storageKey)).catch(() => {});
       }
+      next(err);
+    }
+  };
+
+  inspectPendingRegistration = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = pendingTokenSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Verification link is invalid.', 'INVALID_VERIFICATION_TOKEN');
+      }
+      const pending = await this.authService.inspectPendingRegistration(parsed.data.token);
+      res.status(200).json({
+        success: true,
+        data: { pending },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  confirmPendingRegistration = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = confirmPendingRegistrationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const result = await this.authService.confirmPendingRegistration(parsed.data);
+      res.status(201).json({
+        success: true,
+        message: 'Email verified and registration completed successfully.',
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  cancelPendingRegistration = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = pendingTokenSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Verification link is invalid.', 'INVALID_VERIFICATION_TOKEN');
+      }
+      await this.authService.cancelPendingRegistration(parsed.data.token);
+      res.status(200).json({
+        success: true,
+        message: 'Pending registration cancelled. No account was created.',
+      });
+    } catch (err) {
       next(err);
     }
   };

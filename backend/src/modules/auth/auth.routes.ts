@@ -60,6 +60,21 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     optionalProfilePhotoUpload,
     controller.registerDoctor,
   );
+  router.post(
+    '/register/pending/inspect',
+    loginRateLimiter,
+    controller.inspectPendingRegistration,
+  );
+  router.post(
+    '/register/pending/confirm',
+    loginRateLimiter,
+    controller.confirmPendingRegistration,
+  );
+  router.post(
+    '/register/pending/cancel',
+    loginRateLimiter,
+    controller.cancelPendingRegistration,
+  );
   router.post('/login', loginRateLimiter, controller.login);
   router.post('/refresh', refreshRateLimiter, verifyCsrfOrigin, controller.refresh);
   router.post('/logout', verifyCsrfOrigin, controller.logout);

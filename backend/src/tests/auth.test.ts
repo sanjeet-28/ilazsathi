@@ -12,6 +12,7 @@ import {
 } from '../middlewares/auth.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import {
+  confirmPendingRegistrationSchema,
   loginSchema,
   registerDoctorSchema,
   registerPatientSchema,
@@ -102,20 +103,18 @@ test('patient and doctor registration validation normalizes email and strips rol
   assert.equal(patient.email, 'patient@example.com');
   assert.equal('role' in patient, false);
 
-  const weakPass = registerPatientSchema.safeParse({
-    email: 'patient@example.com',
+  const weakPass = confirmPendingRegistrationSchema.safeParse({
+    token: 't'.repeat(40),
     password: 'weak',
-    fullName: 'Test Patient',
-    phone: '9876543210',
+    confirmPassword: 'weak',
   });
   assert.equal(weakPass.success, false);
 
   // Unicode 4-char password (>4 UTF-8 bytes, still 4 characters) must be rejected
-  const fourUnicodePass = registerPatientSchema.safeParse({
-    email: 'patient@example.com',
+  const fourUnicodePass = confirmPendingRegistrationSchema.safeParse({
+    token: 't'.repeat(40),
     password: '😀😀😀😀',
-    fullName: 'Test Patient',
-    phone: '9876543210',
+    confirmPassword: '😀😀😀😀',
   });
   assert.equal(fourUnicodePass.success, false);
 
@@ -129,11 +128,10 @@ test('patient and doctor registration validation normalizes email and strips rol
     '  a  ',
     'x'.repeat(200),
   ]) {
-    const res = registerPatientSchema.safeParse({
-      email: 'patient@example.com',
+    const res = confirmPendingRegistrationSchema.safeParse({
+      token: 't'.repeat(40),
       password: acceptedPassword,
-      fullName: 'Test Patient',
-      phone: '9876543210',
+      confirmPassword: acceptedPassword,
     });
     assert.equal(res.success, true, `Expected password "${acceptedPassword}" to pass`);
     if (res.success) {
@@ -189,7 +187,7 @@ test('public admin registration endpoint does not exist', async () => {
   }
 });
 
-test('duplicate email handling returns generic 409 conflict without leaking details', async () => {
+test('duplicate email handling returns generic outcome without leaking details', async () => {
   const fakeDb = {
     user: {
       findUnique: async () => ({ id: 'existing-id' }),
@@ -197,24 +195,16 @@ test('duplicate email handling returns generic 409 conflict without leaking deta
   } as unknown as DbMock;
 
   const service = new AuthService({ jwt: TEST_JWT_CONFIG, refreshTokenTtlDays: 7 }, fakeDb);
-  await assert.rejects(
-    () =>
-      service.registerPatient(
-        {
-          email: 'dup@example.com',
-          password: 'Password1',
-          fullName: 'Test User',
-          phone: '9876543210',
-        },
-        {},
-      ),
-    (err: unknown) => {
-      assert.equal(err instanceof AppError, true);
-      assert.equal((err as AppError).statusCode, 409);
-      assert.equal((err as AppError).code, 'REGISTRATION_CONFLICT');
-      return true;
+  const result = await service.registerPatient(
+    {
+      email: 'dup@example.com',
+      fullName: 'Test User',
+      phone: '9876543210',
     },
+    {},
   );
+  assert.equal(result.requiresEmailVerification, true);
+  assert.equal(result.verificationEmailSent, false);
 });
 
 test('invalid login and suspended account login are handled securely', async () => {

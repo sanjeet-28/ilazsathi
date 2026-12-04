@@ -54,7 +54,6 @@ export interface SpecializationDto {
 
 export interface RegisterPatientPayload {
   email: string;
-  password: string;
   fullName: string;
   phone: string;
   profilePhoto?: File | null;
@@ -62,7 +61,6 @@ export interface RegisterPatientPayload {
 
 export interface RegisterDoctorPayload {
   email: string;
-  password: string;
   fullName: string;
   qualification: string;
   registrationNumber: string;

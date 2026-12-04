@@ -334,3 +334,20 @@ model DoctorReview {
   @@index([doctorId, createdAt])
   @@index([patientId, createdAt])
 }
+
+model PendingRegistration {
+  id                    String    @id @default(uuid()) @db.VarChar(36)
+  email                 String    @unique @db.VarChar(255)
+  role                  UserRole
+  payload               Json
+  tokenHash             String    @unique @db.VarChar(255)
+  stagedPhotoStorageKey String?   @unique @db.VarChar(255)
+  stagedPhotoMimeType   String?   @db.VarChar(100)
+  expiresAt             DateTime
+  consumedAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([expiresAt])
+  @@index([consumedAt, expiresAt])
+}

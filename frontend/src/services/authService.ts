@@ -24,15 +24,19 @@ interface AuthTokenResponse {
 
 interface RegistrationResponse {
   success: boolean;
-  message?: string;
+  message: string;
   data: {
-    user: AuthUser;
     requiresEmailVerification: true;
     verificationEmailSent: boolean;
-    verificationStatus?: VerificationStatus;
-    photoUploadStatus?: 'SAVED' | 'PENDING_MIGRATION';
-    photoUploadMessage?: string;
   };
+}
+
+export interface PendingRegistrationSummaryDto {
+  email: string;
+  role: 'PATIENT' | 'DOCTOR';
+  fullName: string;
+  details: Record<string, string>;
+  expiresAt: string;
 }
 
 interface MeResponse {
@@ -50,10 +54,9 @@ interface SpecializationsResponse {
 }
 
 export interface RegistrationOutcome {
-  user: AuthUser;
   requiresEmailVerification: true;
   verificationEmailSent: boolean;
-  photoNotice: string | null;
+  message: string;
 }
 
 export async function registerPatientRequest(
@@ -65,7 +68,6 @@ export async function registerPatientRequest(
   if (profilePhoto) {
     const formData = new FormData();
     formData.append('email', jsonPayload.email);
-    formData.append('password', jsonPayload.password);
     formData.append('fullName', jsonPayload.fullName);
     formData.append('phone', jsonPayload.phone);
     formData.append('profilePhoto', profilePhoto);
@@ -81,10 +83,9 @@ export async function registerPatientRequest(
     skipRetry: true,
   });
   return {
-    user: res.data.user,
     requiresEmailVerification: true,
     verificationEmailSent: Boolean(res.data.verificationEmailSent),
-    photoNotice: res.data.photoUploadMessage ?? null,
+    message: res.message,
   };
 }
 
@@ -97,7 +98,6 @@ export async function registerDoctorRequest(
   if (profilePhoto) {
     const formData = new FormData();
     formData.append('email', jsonPayload.email);
-    formData.append('password', jsonPayload.password);
     formData.append('fullName', jsonPayload.fullName);
     formData.append('qualification', jsonPayload.qualification);
     formData.append('registrationNumber', jsonPayload.registrationNumber);
@@ -134,10 +134,9 @@ export async function registerDoctorRequest(
     skipRetry: true,
   });
   return {
-    user: res.data.user,
     requiresEmailVerification: true,
     verificationEmailSent: Boolean(res.data.verificationEmailSent),
-    photoNotice: res.data.photoUploadMessage ?? null,
+    message: res.message,
   };
 }
 
@@ -240,6 +239,52 @@ export async function resendEmailVerificationRequest(email: string): Promise<str
 export async function confirmEmailVerificationRequest(token: string): Promise<string> {
   const res = await apiFetch<{ success: boolean; message: string }>(
     '/auth/verify-email/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+      skipAuth: true,
+      skipRetry: true,
+    },
+  );
+  return res.message;
+}
+
+export async function inspectPendingRegistrationRequest(
+  token: string,
+): Promise<PendingRegistrationSummaryDto> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { pending: PendingRegistrationSummaryDto };
+  }>('/auth/register/pending/inspect', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+    skipAuth: true,
+    skipRetry: true,
+  });
+  return res.data.pending;
+}
+
+export async function confirmPendingRegistrationRequest(payload: {
+  token: string;
+  password: string;
+  confirmPassword: string;
+}): Promise<{ message: string; role: 'PATIENT' | 'DOCTOR' }> {
+  const res = await apiFetch<{
+    success: boolean;
+    message: string;
+    data: { user: { role: 'PATIENT' | 'DOCTOR' } };
+  }>('/auth/register/pending/confirm', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    skipAuth: true,
+    skipRetry: true,
+  });
+  return { message: res.message, role: res.data.user.role };
+}
+
+export async function cancelPendingRegistrationRequest(token: string): Promise<string> {
+  const res = await apiFetch<{ success: boolean; message: string }>(
+    '/auth/register/pending/cancel',
     {
       method: 'POST',
       body: JSON.stringify({ token }),

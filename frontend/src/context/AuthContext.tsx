@@ -80,18 +80,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const registerPatient = useCallback(
     async (payload: RegisterPatientPayload): Promise<RegistrationOutcome> => {
-      const outcome = await registerPatientRequest(payload);
-      setPhotoNotice(outcome.photoNotice);
-      return outcome;
+      return registerPatientRequest(payload);
     },
     [],
   );
 
   const registerDoctor = useCallback(
     async (payload: RegisterDoctorPayload): Promise<RegistrationOutcome> => {
-      const outcome = await registerDoctorRequest(payload);
-      setPhotoNotice(outcome.photoNotice);
-      return outcome;
+      return registerDoctorRequest(payload);
     },
     [],
   );

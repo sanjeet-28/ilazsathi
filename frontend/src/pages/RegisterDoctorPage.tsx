@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
-import { PasswordField } from '../components/PasswordField';
 import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
 import { useAuth } from '../context/AuthContext';
@@ -10,10 +9,6 @@ import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import type { SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
-import {
-  hasMinPasswordLength,
-  PASSWORD_MIN_LENGTH_MESSAGE,
-} from '../utils/passwordValidation';
 
 export function RegisterDoctorPage() {
   const { registerDoctor } = useAuth();
@@ -25,8 +20,6 @@ export function RegisterDoctorPage() {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [qualification, setQualification] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [registrationCouncil, setRegistrationCouncil] = useState('');
@@ -98,16 +91,6 @@ export function RegisterDoctorPage() {
       return;
     }
 
-    if (!hasMinPasswordLength(password)) {
-      setErrorMessage(PASSWORD_MIN_LENGTH_MESSAGE);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage('Password and confirm password do not match.');
-      return;
-    }
-
     if (!/^\d{6}$/.test(pinCode.trim())) {
       setErrorMessage('PIN Code must be a 6-digit number.');
       return;
@@ -158,9 +141,9 @@ export function RegisterDoctorPage() {
     setIsSubmitting(true);
     try {
       const feeNumber = consultationFee.trim() ? Number(consultationFee.trim()) : undefined;
+      const trimmedEmail = email.trim().toLowerCase();
       const outcome = await registerDoctor({
-        email: email.trim().toLowerCase(),
-        password,
+        email: trimmedEmail,
         fullName: fullName.trim(),
         qualification: qualification.trim(),
         registrationNumber: registrationNumber.trim(),
@@ -180,14 +163,14 @@ export function RegisterDoctorPage() {
         specializationIds: selectedSpecIds,
         profilePhoto,
       });
-      navigate(`/verify-email?email=${encodeURIComponent(outcome.user.email)}`, {
+      navigate(`/verify-email?email=${encodeURIComponent(trimmedEmail)}`, {
         replace: true,
         state: {
           registered: true,
-          email: outcome.user.email,
-          role: outcome.user.role,
+          email: trimmedEmail,
+          role: 'DOCTOR',
           verificationEmailSent: outcome.verificationEmailSent,
-          photoNotice: outcome.photoNotice,
+          message: outcome.message,
         },
       });
     } catch (err) {
@@ -260,33 +243,6 @@ export function RegisterDoctorPage() {
                   {fieldErrors.email?.[0] && (
                     <span className="field-error">{fieldErrors.email[0]}</span>
                   )}
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="doc-password">Password</label>
-                  <PasswordField
-                    id="doc-password"
-                    autoComplete="new-password"
-                    placeholder="At least 5 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                  {fieldErrors.password?.[0] && (
-                    <span className="field-error">{fieldErrors.password[0]}</span>
-                  )}
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="doc-confirmPassword">Confirm Password</label>
-                  <PasswordField
-                    id="doc-confirmPassword"
-                    autoComplete="new-password"
-                    placeholder="Re-enter password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                  />
                 </div>
 
                 <div className="field-group">
@@ -499,12 +455,17 @@ export function RegisterDoctorPage() {
                 />
               </div>
 
+              <div className="form-feedback form-feedback--info" role="note">
+                No password is needed yet. After you submit, we will send a verification link to
+                your email so the email owner can confirm these details and create their password.
+              </div>
+
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
                 disabled={isSubmitting || specsLoading || Boolean(specsError)}
               >
-                {isSubmitting ? 'Submitting registration...' : 'Register as Doctor'}
+                {isSubmitting ? 'Sending verification link...' : 'Continue to Email Verification'}
               </button>
             </form>
 

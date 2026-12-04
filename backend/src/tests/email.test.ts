@@ -415,6 +415,21 @@ test('complete registration email verification, login guard, resend cooldown, ch
   };
 
   const users = new Map<string, StoredUser>();
+  const pendingMap = new Map<
+    string,
+    {
+      id: string;
+      email: string;
+      role: 'PATIENT' | 'DOCTOR';
+      payload: unknown;
+      tokenHash: string;
+      stagedPhotoStorageKey: string | null;
+      stagedPhotoMimeType: string | null;
+      expiresAt: Date;
+      consumedAt: Date | null;
+      updatedAt: Date;
+    }
+  >();
   const tokens: StoredToken[] = [];
   const sentEmails: Array<{ to: string; subject: string; text: string }> = [];
   let revokedOtherSessions = 0;
@@ -494,6 +509,37 @@ test('complete registration email verification, login guard, resend cooldown, ch
         return matching[0] ?? null;
       },
     },
+    pendingRegistration: {
+      findUnique: async ({ where }: { where: { email?: string; tokenHash?: string } }) => {
+        if (where.email) return pendingMap.get(where.email) ?? null;
+        if (where.tokenHash) return [...pendingMap.values()].find((p) => p.tokenHash === where.tokenHash) ?? null;
+        return null;
+      },
+      upsert: async ({
+        where,
+        create,
+      }: {
+        where: { email: string };
+        create: {
+          email: string;
+          role: 'PATIENT' | 'DOCTOR';
+          payload: unknown;
+          tokenHash: string;
+          stagedPhotoStorageKey: string | null;
+          stagedPhotoMimeType: string | null;
+          expiresAt: Date;
+        };
+      }) => {
+        const rec = {
+          id: `pending-${pendingMap.size + 1}`,
+          ...create,
+          consumedAt: null,
+          updatedAt: new Date(),
+        };
+        pendingMap.set(where.email, rec);
+        return rec;
+      },
+    },
     authSession: {
       create: async () => ({ id: 'sess-login-1' }),
     },
@@ -547,6 +593,35 @@ test('complete registration email verification, login guard, resend cooldown, ch
             tokens.find((t) => t.tokenHash === where.tokenHash) ?? null,
         },
         user: {
+          create: async ({
+            data,
+          }: {
+            data: {
+              email: string;
+              passwordHash: string;
+              role: 'PATIENT' | 'DOCTOR';
+              emailVerifiedAt?: Date | null;
+            };
+          }) => {
+            const created: StoredUser = {
+              id: `u-${users.size + 1}`,
+              email: data.email,
+              passwordHash: data.passwordHash,
+              role: data.role,
+              accountStatus: 'ACTIVE',
+              emailVerifiedAt: data.emailVerifiedAt ?? null,
+              ...(data.role === 'DOCTOR' ? { doctorVerificationStatus: 'PENDING' as const } : {}),
+            };
+            users.set(created.email, created);
+            return {
+              ...created,
+              doctorProfile: created.doctorVerificationStatus
+                ? { verificationStatus: created.doctorVerificationStatus }
+                : null,
+            };
+          },
+          findUnique: async ({ where }: { where: { email?: string } }) =>
+            where.email ? (users.get(where.email) ?? null) : null,
           update: async ({
             where,
             data,
@@ -559,6 +634,35 @@ test('complete registration email verification, login guard, resend cooldown, ch
             if (data.emailVerifiedAt !== undefined) target.emailVerifiedAt = data.emailVerifiedAt;
             if (data.passwordHash !== undefined) target.passwordHash = data.passwordHash;
             return { email: target.email };
+          },
+        },
+        specialization: {
+          findMany: async () => [{ id: '550e8400-e29b-41d4-a716-446655440000' }],
+        },
+        pendingRegistration: {
+          findUnique: async ({ where }: { where: { tokenHash?: string } }) =>
+            where.tokenHash
+              ? ([...pendingMap.values()].find((p) => p.tokenHash === where.tokenHash) ?? null)
+              : null,
+          updateMany: async ({
+            where,
+            data,
+          }: {
+            where: { id: string; consumedAt: null };
+            data: { consumedAt: Date };
+          }) => {
+            const found = [...pendingMap.values()].find(
+              (p) => p.id === where.id && p.consumedAt === null,
+            );
+            if (!found) return { count: 0 };
+            found.consumedAt = data.consumedAt;
+            return { count: 1 };
+          },
+          delete: async ({ where }: { where: { id: string } }) => {
+            for (const [k, v] of pendingMap.entries()) {
+              if (v.id === where.id) pendingMap.delete(k);
+            }
+            return {};
           },
         },
         authSession: {
@@ -592,20 +696,21 @@ test('complete registration email verification, login guard, resend cooldown, ch
     mockEmailSender,
   );
 
-  // 1. Patient registration sends verification email and does not return login session
+  // 1. Patient pending registration sends #token= verification email without creating a User
   const patReg = await authService.registerPatient(
-    { email: 'pat@example.com', password: 'abcde', fullName: 'Pat One', phone: '9876543210' },
+    { email: 'pat@example.com', fullName: 'Pat One', phone: '9876543210' },
     {},
   );
   assert.equal(patReg.requiresEmailVerification, true);
   assert.equal(patReg.verificationEmailSent, true);
+  assert.equal(users.has('pat@example.com'), false);
   assert.equal(sentEmails.length, 1);
+  assert.match(sentEmails[0]!.text, /\/verify-email#token=/);
 
-  // 2. Doctor registration sends verification email and keeps doctor PENDING
+  // 2. Doctor pending registration sends #token= verification email without creating a User
   const docReg = await authService.registerDoctor(
     {
       email: 'doc@example.com',
-      password: 'abcde',
       fullName: 'Dr. One',
       qualification: 'MBBS',
       registrationNumber: 'REG-1',
@@ -620,42 +725,53 @@ test('complete registration email verification, login guard, resend cooldown, ch
     {},
   );
   assert.equal(docReg.requiresEmailVerification, true);
-  assert.equal(docReg.doctorVerificationStatus, 'PENDING');
+  assert.equal(users.has('doc@example.com'), false);
   assert.equal(sentEmails.length, 2);
 
-  // 3. Login before verification is blocked and does not send emails
-  await assert.rejects(
-    () => authService.login({ email: 'pat@example.com', password: 'abcde' }, {}),
-    (err: unknown) => err instanceof AppError && err.code === 'EMAIL_NOT_VERIFIED',
-  );
-  assert.equal(sentEmails.length, 2);
-
-  // 4. Resend cooldown enforced within 60s
+  // 3. Resend cooldown enforced within 60s
   await assert.rejects(
     () => authService.requestEmailVerification('pat@example.com'),
     (err: unknown) => err instanceof AppError && err.code === 'VERIFICATION_COOLDOWN',
   );
 
-  // 5. Verify patient and doctor tokens from sent email links
+  // 4. Inspect pending registration (does not consume token), then confirm with new password
   const patVerifyToken = decodeURIComponent(
-    sentEmails[0]!.text.match(/token=([^\s]+)/)![1]!,
+    sentEmails[0]!.text.match(/#token=([^\s]+)/)![1]!,
   );
   const docVerifyToken = decodeURIComponent(
-    sentEmails[1]!.text.match(/token=([^\s]+)/)![1]!,
+    sentEmails[1]!.text.match(/#token=([^\s]+)/)![1]!,
   );
-  await authService.confirmEmailVerification(patVerifyToken);
-  await authService.confirmEmailVerification(docVerifyToken);
+  const patSummary = await authService.inspectPendingRegistration(patVerifyToken);
+  assert.equal(patSummary.role, 'PATIENT');
+  assert.equal(patSummary.fullName, 'Pat One');
+
+  await authService.confirmPendingRegistration({
+    token: patVerifyToken,
+    password: 'abcde',
+    confirmPassword: 'abcde',
+  });
+  const docConfirmed = await authService.confirmPendingRegistration({
+    token: docVerifyToken,
+    password: 'abcde',
+    confirmPassword: 'abcde',
+  });
 
   // Doctor remains PENDING admin approval even after email verification
+  assert.equal(docConfirmed.doctorVerificationStatus, 'PENDING');
   assert.equal(users.get('doc@example.com')?.doctorVerificationStatus, 'PENDING');
 
-  // Reusing verification token fails with VERIFICATION_TOKEN_USED
+  // Reusing pending verification token fails safely
   await assert.rejects(
-    () => authService.confirmEmailVerification(patVerifyToken),
-    (err: unknown) => err instanceof AppError && err.code === 'VERIFICATION_TOKEN_USED',
+    () =>
+      authService.confirmPendingRegistration({
+        token: patVerifyToken,
+        password: 'abcde',
+        confirmPassword: 'abcde',
+      }),
+    (err: unknown) => err instanceof AppError && err.code === 'INVALID_VERIFICATION_TOKEN',
   );
 
-  // 6. Login after verification succeeds without sending verification emails
+  // 5. Login after confirmation succeeds without sending verification emails
   const loginRes = await authService.login({ email: 'pat@example.com', password: 'abcde' }, {});
   assert.equal(loginRes.user.email, 'pat@example.com');
   assert.ok(loginRes.accessToken);

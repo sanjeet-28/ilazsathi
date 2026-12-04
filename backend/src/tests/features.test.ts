@@ -532,6 +532,10 @@ test('auth route-controller-service regression: patient registration, doctor reg
     doctorProfile: {
       findUnique: async () => null,
     },
+    pendingRegistration: {
+      findUnique: async () => null,
+      upsert: async () => ({ id: 'pending-1' }),
+    },
     specialization: {
       findMany: async () => [{ id: '550e8400-e29b-41d4-a716-446655440000' }],
     },
@@ -654,18 +658,17 @@ test('auth route-controller-service regression: patient registration, doctor reg
     });
     assert.equal(patRes.status, 201);
 
-    // 2. Duplicate email returns 409
+    // 2. Duplicate email returns generic 201 outcome (prevents email enumeration)
     const dupRes = await fetch(`http://127.0.0.1:${port}/register/patient`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'existing@example.com',
-        password: 'Password123',
         fullName: 'Dup Patient',
         phone: '9876543210',
       }),
     });
-    assert.equal(dupRes.status, 409);
+    assert.equal(dupRes.status, 201);
 
     // 3. Invalid doctor fields return 400 with field-level details
     const badDocRes = await fetch(`http://127.0.0.1:${port}/register/doctor`, {
@@ -778,6 +781,8 @@ test('registration with optional profile photo succeeds both when migration is a
     let savedPatientPhoto: string | null = null;
     let savedDoctorPhoto: string | null = null;
 
+    const pendingStore = new Map<string, { id: string; email: string; role: 'PATIENT' | 'DOCTOR'; payload: unknown; tokenHash: string; stagedPhotoStorageKey: string | null; stagedPhotoMimeType: string | null; expiresAt: Date; consumedAt: Date | null }>();
+
     const mockDb = {
       user: {
         findUnique: async () => null,
@@ -788,6 +793,18 @@ test('registration with optional profile photo succeeds both when migration is a
           accountStatus: 'ACTIVE',
           doctorProfile: data.role === 'DOCTOR' ? { verificationStatus: 'PENDING' } : undefined,
         }),
+      },
+      pendingRegistration: {
+        findUnique: async ({ where }: { where: { email?: string; tokenHash?: string } }) => {
+          if (where.email) return pendingStore.get(where.email) ?? null;
+          if (where.tokenHash) return [...pendingStore.values()].find((p) => p.tokenHash === where.tokenHash) ?? null;
+          return null;
+        },
+        upsert: async ({ where, create }: { where: { email: string }; create: { email: string; role: 'PATIENT' | 'DOCTOR'; payload: unknown; tokenHash: string; stagedPhotoStorageKey: string | null; stagedPhotoMimeType: string | null; expiresAt: Date } }) => {
+          const rec = { id: `pending-${pendingStore.size + 1}`, ...create, consumedAt: null };
+          pendingStore.set(where.email, rec);
+          return rec;
+        },
       },
       doctorProfile: {
         findUnique: async () => null,
@@ -840,7 +857,6 @@ test('registration with optional profile photo succeeds both when migration is a
       const patResult = await service.registerPatient(
         {
           email: 'pat-photo@example.com',
-          password: 'abcde',
           fullName: 'Photo Patient',
           phone: '9876543210',
         },
@@ -851,7 +867,6 @@ test('registration with optional profile photo succeeds both when migration is a
       const docResult = await service.registerDoctor(
         {
           email: 'doc-photo@example.com',
-          password: 'abcde',
           fullName: 'Dr. Photo',
           qualification: 'MBBS',
           registrationNumber: 'REG-555',
@@ -867,20 +882,18 @@ test('registration with optional profile photo succeeds both when migration is a
         docPhoto,
       );
 
-      if (simulatePendingMigration) {
-        assert.equal(patResult.photoUploadStatus, 'PENDING_MIGRATION');
-        assert.ok(patResult.photoUploadMessage);
-        assert.equal(docResult.photoUploadStatus, 'PENDING_MIGRATION');
-        assert.ok(docResult.photoUploadMessage);
-        // Orphan persisted photos were cleaned up
-        await assert.rejects(() => fs.access(resolvePhotoPath(patPhoto.storageKey)));
-        await assert.rejects(() => fs.access(resolvePhotoPath(docPhoto.storageKey)));
-      } else {
-        assert.equal(patResult.photoUploadStatus, 'SAVED');
-        assert.equal(savedPatientPhoto, patPhoto.storageKey);
-        assert.equal(docResult.photoUploadStatus, 'SAVED');
-        assert.equal(savedDoctorPhoto, docPhoto.storageKey);
-      }
+      assert.equal(patResult.requiresEmailVerification, true);
+      assert.equal(docResult.requiresEmailVerification, true);
+      assert.equal(
+        pendingStore.get('pat-photo@example.com')?.stagedPhotoStorageKey,
+        patPhoto.storageKey,
+      );
+      assert.equal(
+        pendingStore.get('doc-photo@example.com')?.stagedPhotoStorageKey,
+        docPhoto.storageKey,
+      );
+      void savedPatientPhoto;
+      void savedDoctorPhoto;
     } finally {
       await fs.unlink(resolvePhotoPath(patPhoto.storageKey)).catch(() => {});
       await fs.unlink(resolvePhotoPath(docPhoto.storageKey)).catch(() => {});
