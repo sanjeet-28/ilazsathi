@@ -18,6 +18,28 @@ export const SEARCH_RADII_KM: SearchRadiusKm[] = [5, 10, 25, 50];
 
 export const OSM_ATTRIBUTION = 'Location data © OpenStreetMap contributors via Photon';
 
+export type LocationDetectionErrorCode =
+  | 'UNSUPPORTED'
+  | 'PERMISSION_DENIED'
+  | 'TIMEOUT'
+  | 'POSITION_UNAVAILABLE';
+
+export class LocationDetectionError extends Error {
+  readonly code: LocationDetectionErrorCode;
+
+  constructor(code: LocationDetectionErrorCode, message: string) {
+    super(message);
+    this.name = 'LocationDetectionError';
+    this.code = code;
+  }
+}
+
+export interface DetectedLocationResult {
+  location: NormalizedLocation;
+  addressLookupFailed: boolean;
+  notice: string | null;
+}
+
 export async function suggestLocationsRequest(
   query: string,
   signal?: AbortSignal,
@@ -50,14 +72,18 @@ export async function reverseGeocodeRequest(
   return res.data;
 }
 
-export function detectCurrentBrowserCoordinates(): Promise<{
+export function detectCurrentBrowserCoordinates(options?: {
+  highAccuracy?: boolean;
+}): Promise<{
   latitude: number;
   longitude: number;
 }> {
+  const highAccuracy = Boolean(options?.highAccuracy);
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(
-        new Error(
+        new LocationDetectionError(
+          'UNSUPPORTED',
           'Browser location detection is not supported on this device. Please enter your city or PIN code manually.',
         ),
       );
@@ -74,31 +100,66 @@ export function detectCurrentBrowserCoordinates(): Promise<{
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           reject(
-            new Error(
-              'Location permission was denied. You can still search manually by city, area, or PIN code.',
+            new LocationDetectionError(
+              'PERMISSION_DENIED',
+              'Location permission was denied. Please allow location access in your browser or enter your city, area, or PIN code manually.',
             ),
           );
           return;
         }
         if (err.code === err.TIMEOUT) {
           reject(
-            new Error(
-              'Location detection timed out. Please try again or enter your city or PIN code manually.',
+            new LocationDetectionError(
+              'TIMEOUT',
+              'Location detection timed out. You can retry with higher accuracy or enter your city or PIN code manually.',
             ),
           );
           return;
         }
         reject(
-          new Error(
-            'Unable to detect your current position. Please enter your city or PIN code manually.',
+          new LocationDetectionError(
+            'POSITION_UNAVAILABLE',
+            'Device location is currently unavailable. Please enter your city, area, or PIN code manually.',
           ),
         );
       },
       {
-        enableHighAccuracy: false,
-        timeout: 10000,
-        maximumAge: 60000,
+        enableHighAccuracy: highAccuracy,
+        timeout: 20000,
+        maximumAge: highAccuracy ? 0 : 60000,
       },
     );
   });
+}
+
+/**
+ * Detects browser coordinates and attempts Photon reverse-geocoding.
+ * If reverse-geocoding fails, coordinates are preserved so nearby doctor search still works.
+ */
+export async function detectLocationWithOptionalAddress(options?: {
+  highAccuracy?: boolean;
+}): Promise<DetectedLocationResult> {
+  const coords = await detectCurrentBrowserCoordinates(options);
+  try {
+    const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
+    return {
+      location,
+      addressLookupFailed: false,
+      notice: null,
+    };
+  } catch {
+    return {
+      location: {
+        address: 'Current detected location',
+        area: '',
+        city: '',
+        state: '',
+        pinCode: '',
+        coordinates: coords,
+      },
+      addressLookupFailed: true,
+      notice:
+        "Your location was detected, but we couldn't retrieve the address. You can still search nearby doctors or enter your city manually.",
+    };
+  }
 }

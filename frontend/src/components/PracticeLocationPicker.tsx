@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 import {
+  LocationDetectionError,
   OSM_ATTRIBUTION,
-  detectCurrentBrowserCoordinates,
-  reverseGeocodeRequest,
+  detectLocationWithOptionalAddress,
   type NormalizedLocation,
 } from '../services/locationService';
 
@@ -29,6 +29,8 @@ export function PracticeLocationPicker({
   const [searchText, setSearchText] = useState('');
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
   const [sourceLabel, setSourceLabel] = useState<'autocomplete' | 'gps' | null>(null);
 
   const hasCoordinates = practiceLatitude !== null && practiceLongitude !== null;
@@ -50,18 +52,28 @@ export function PracticeLocationPicker({
     );
   }
 
-  async function handleDetectGps() {
+  async function handleDetectGps(highAccuracy = false) {
     setDetecting(true);
     setError('');
+    setNotice('');
+    setCanRetryHighAccuracy(false);
     try {
-      const coords = await detectCurrentBrowserCoordinates();
-      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
-      applyLocation(location, 'gps');
+      const result = await detectLocationWithOptionalAddress({ highAccuracy });
+      applyLocation(result.location, 'gps');
+      if (result.addressLookupFailed) {
+        setSearchText('');
+        setNotice(
+          "Clinic coordinates were detected, but we couldn't retrieve the address. Please confirm your city, area, and PIN manually.",
+        );
+      }
     } catch (err) {
+      if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
+        setCanRetryHighAccuracy(true);
+      }
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to detect location. Please search or enter city, area, and PIN manually.',
+          : 'Device location is unavailable. Please search or enter city, area, and PIN manually.',
       );
     } finally {
       setDetecting(false);
@@ -78,14 +90,25 @@ export function PracticeLocationPicker({
             Exact coordinates are never shown publicly.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-outline btn-pill btn-sm location-gps-btn"
-          onClick={handleDetectGps}
-          disabled={detecting}
-        >
-          {detecting ? 'Detecting...' : 'Detect clinic via GPS'}
-        </button>
+        <div className="location-btn-row">
+          <button
+            type="button"
+            className="btn btn-outline btn-pill btn-sm location-gps-btn"
+            onClick={() => void handleDetectGps(false)}
+            disabled={detecting}
+          >
+            {detecting ? 'Detecting...' : 'Detect clinic via GPS'}
+          </button>
+          {canRetryHighAccuracy && !detecting && (
+            <button
+              type="button"
+              className="btn btn-outline btn-pill btn-sm"
+              onClick={() => void handleDetectGps(true)}
+            >
+              Retry with higher accuracy
+            </button>
+          )}
+        </div>
       </div>
 
       <LocationAutocompleteInput
@@ -93,8 +116,17 @@ export function PracticeLocationPicker({
         placeholder="Search clinic locality, area, or city (min 3 chars)"
         value={searchText}
         onChange={setSearchText}
-        onSelectLocation={(loc) => applyLocation(loc, 'autocomplete')}
+        onSelectLocation={(loc) => {
+          setNotice('');
+          applyLocation(loc, 'autocomplete');
+        }}
       />
+
+      {notice && (
+        <p className="form-feedback form-feedback--info" role="status">
+          {notice}
+        </p>
+      )}
 
       {error && (
         <p className="field-error" role="alert">

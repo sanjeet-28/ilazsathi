@@ -52,13 +52,15 @@ interface CacheEntry<T> {
 export interface LocationServiceOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  maxRetries?: number;
   cacheTtlMs?: number;
   maxCacheEntries?: number;
   fetchFn?: typeof fetch;
 }
 
 const DEFAULT_PHOTON_BASE_URL = 'https://photon.komoot.io';
-const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_RETRIES = 1;
 const DEFAULT_CACHE_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_MAX_CACHE_ENTRIES = 500;
 const MAX_SUGGESTIONS = 6;
@@ -160,6 +162,7 @@ function normalizePhotonFeature(feature: PhotonFeature): NormalizedLocation | nu
 export class LocationsService {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly maxRetries: number;
   private readonly cacheTtlMs: number;
   private readonly maxCacheEntries: number;
   private readonly fetchFn: typeof fetch;
@@ -169,6 +172,7 @@ export class LocationsService {
   constructor(options: LocationServiceOptions = {}) {
     this.baseUrl = (options.baseUrl ?? DEFAULT_PHOTON_BASE_URL).replace(/\/+$/, '');
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
     this.maxCacheEntries = options.maxCacheEntries ?? DEFAULT_MAX_CACHE_ENTRIES;
     this.fetchFn = options.fetchFn ?? fetch;
@@ -197,7 +201,10 @@ export class LocationsService {
     });
   }
 
-  private async fetchPhotonJson(url: string): Promise<PhotonResponse> {
+  private async fetchPhotonJsonOnce(url: string): Promise<{
+    data?: PhotonResponse;
+    retryableError?: AppError;
+  }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -212,27 +219,63 @@ export class LocationsService {
       });
 
       if (!response.ok) {
-        throw new AppError(
+        const isTransient = response.status === 429 || response.status >= 500;
+        const err = new AppError(
           503,
-          'Location service is temporarily unavailable. Please enter your city or PIN code manually.',
+          'Address lookup is temporarily unavailable. Please enter your city or PIN code manually.',
           'LOCATION_PROVIDER_UNAVAILABLE',
         );
+        if (isTransient) {
+          return { retryableError: err };
+        }
+        throw err;
       }
 
       const data = (await response.json()) as PhotonResponse;
-      return data;
+      return { data };
     } catch (err) {
       if (err instanceof AppError) {
         throw err;
       }
-      throw new AppError(
-        503,
-        'Location service is temporarily unavailable. Please enter your city or PIN code manually.',
-        'LOCATION_PROVIDER_UNAVAILABLE',
-      );
+      const isTimeout =
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError');
+      return {
+        retryableError: isTimeout
+          ? new AppError(
+              504,
+              'Address lookup timed out. Please enter your city or PIN code manually.',
+              'LOCATION_PROVIDER_TIMEOUT',
+            )
+          : new AppError(
+              503,
+              'Address lookup is temporarily unavailable. Please enter your city or PIN code manually.',
+              'LOCATION_PROVIDER_UNAVAILABLE',
+            ),
+      };
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private async fetchPhotonJson(url: string): Promise<PhotonResponse> {
+    let lastError: AppError | undefined;
+    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      const outcome = await this.fetchPhotonJsonOnce(url);
+      if (outcome.data) {
+        return outcome.data;
+      }
+      lastError = outcome.retryableError;
+    }
+
+    throw (
+      lastError ??
+      new AppError(
+        503,
+        'Address lookup is temporarily unavailable. Please enter your city or PIN code manually.',
+        'LOCATION_PROVIDER_UNAVAILABLE',
+      )
+    );
   }
 
   async suggestLocations(query: string): Promise<NormalizedLocation[]> {

@@ -182,6 +182,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Frontend Integration**: Added `locationService.ts`, `LocationAutocompleteInput.tsx` (350ms debounce, OSM attribution), `PracticeLocationPicker.tsx` (autocomplete + optional GPS with explicit clinic confirmation), and integrated **Use my current location**, radius selector, distance badges, and manual fallbacks across `HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `RegisterDoctorPage.tsx`, and `DoctorDashboardPage.tsx`.
 - **Verification**: `44/44` backend tests passing (`locations.test.ts` + existing suites), backend & frontend `typecheck` and `build` clean.
 
+### Location Detection Timeout & Reliability Fix (Complete)
+- **Browser Geolocation (`frontend/src/services/locationService.ts`)**: Increased timeout from `10s` to `20s` (`enableHighAccuracy: false`, `maximumAge: 60000`), added typed `LocationDetectionError` codes (`PERMISSION_DENIED`, `TIMEOUT`, `POSITION_UNAVAILABLE`, `UNSUPPORTED`), and added an explicit `Retry with higher accuracy` option after a timeout (`enableHighAccuracy: true`, `maximumAge: 0`).
+- **Photon Resilience (`backend/src/modules/locations/locations.service.ts`)**: Increased Photon request timeout from `5s` to `10s` with 1 automatic retry for transient failures (`429`/`5xx`/network/timeout) while preserving caching and rate limiting, returning distinct `504 LOCATION_PROVIDER_TIMEOUT` vs `503 LOCATION_PROVIDER_UNAVAILABLE` errors.
+- **Coordinate-Preserving Fallback (`HeroSection.tsx`, `DoctorSearch.tsx`, `DoctorsSearchPage.tsx`, `PracticeLocationPicker.tsx`)**: Implemented `detectLocationWithOptionalAddress` so valid GPS coordinates are retained for nearby doctor searches even if Photon reverse-geocoding fails, with distinct user feedback for permission denial, GPS timeout, unavailable device location, address lookup failure, and nearby search failure.
+- **Verification**: `44/44` backend tests passing, backend & frontend `typecheck` and `build` clean.
+
 ---
 
 ## Current Project Status

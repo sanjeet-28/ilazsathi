@@ -2560,6 +2560,13 @@ main {
   gap: 10px;
 }
 
+.location-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .location-gps-btn {
   display: inline-flex;
   align-items: center;

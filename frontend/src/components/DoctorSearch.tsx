@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { LocationAutocompleteInput } from './LocationAutocompleteInput';
 import {
+  LocationDetectionError,
   OSM_ATTRIBUTION,
   SEARCH_RADII_KM,
-  detectCurrentBrowserCoordinates,
-  reverseGeocodeRequest,
+  detectLocationWithOptionalAddress,
   type NormalizedLocation,
   type SearchRadiusKm,
 } from '../services/locationService';
@@ -33,6 +33,8 @@ export function DoctorSearch() {
   const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(10);
   const [detecting, setDetecting] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [locationNotice, setLocationNotice] = useState('');
+  const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
 
   function updateField(name: keyof SearchFields, value: string) {
     setFields((prev) => ({ ...prev, [name]: value }));
@@ -41,26 +43,35 @@ export function DoctorSearch() {
     }
   }
 
-  async function handleUseCurrentLocation() {
+  async function handleUseCurrentLocation(highAccuracy = false) {
     setDetecting(true);
     setLocationError('');
+    setLocationNotice('');
+    setCanRetryHighAccuracy(false);
     try {
-      const coords = await detectCurrentBrowserCoordinates();
-      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
-      setSelectedLocation(location);
-      setLocationQuery(location.address);
-      setFields((prev) => ({
-        ...prev,
-        city: location.city || prev.city,
-        area: location.area || prev.area,
-        pinCode: location.pinCode || prev.pinCode,
-      }));
+      const result = await detectLocationWithOptionalAddress({ highAccuracy });
+      setSelectedLocation(result.location);
+      setLocationQuery(result.addressLookupFailed ? '' : result.location.address);
+      if (!result.addressLookupFailed) {
+        setFields((prev) => ({
+          ...prev,
+          city: result.location.city || prev.city,
+          area: result.location.area || prev.area,
+          pinCode: result.location.pinCode || prev.pinCode,
+        }));
+      }
+      if (result.notice) {
+        setLocationNotice(result.notice);
+      }
       setPinError('');
     } catch (err) {
+      if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
+        setCanRetryHighAccuracy(true);
+      }
       setLocationError(
         err instanceof Error
           ? err.message
-          : 'Unable to detect your current location. Please enter city or PIN manually.',
+          : 'Device location is currently unavailable. Please enter city or PIN manually.',
       );
     } finally {
       setDetecting(false);
@@ -102,14 +113,25 @@ export function DoctorSearch() {
         <div className="search-panel">
           <div className="search-panel-header">
             <h2>Search for Approved Doctors</h2>
-            <button
-              type="button"
-              className="btn btn-outline btn-pill btn-sm location-gps-btn"
-              onClick={handleUseCurrentLocation}
-              disabled={detecting}
-            >
-              {detecting ? 'Detecting location...' : 'Use my current location'}
-            </button>
+            <div className="location-btn-row">
+              <button
+                type="button"
+                className="btn btn-outline btn-pill btn-sm location-gps-btn"
+                onClick={() => void handleUseCurrentLocation(false)}
+                disabled={detecting}
+              >
+                {detecting ? 'Detecting location...' : 'Use my current location'}
+              </button>
+              {canRetryHighAccuracy && !detecting && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-pill btn-sm"
+                  onClick={() => void handleUseCurrentLocation(true)}
+                >
+                  Retry with higher accuracy
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="location-assist-row">
@@ -160,7 +182,7 @@ export function DoctorSearch() {
                 <strong>Nearby Location:</strong>{' '}
                 {[selectedLocation.area, selectedLocation.city, selectedLocation.pinCode]
                   .filter(Boolean)
-                  .join(', ')}
+                  .join(', ') || 'Current detected location'}
               </span>
               <button
                 type="button"
@@ -168,12 +190,19 @@ export function DoctorSearch() {
                 onClick={() => {
                   setSelectedLocation(null);
                   setLocationQuery('');
+                  setLocationNotice('');
                 }}
               >
                 Use manual filters instead
               </button>
               <span className="osm-attribution-note">{OSM_ATTRIBUTION}</span>
             </div>
+          )}
+
+          {locationNotice && (
+            <p className="form-feedback form-feedback--info" role="status">
+              {locationNotice}
+            </p>
           )}
 
           {locationError && (

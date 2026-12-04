@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router';
 import banner from '../assets/ilazsathi_banner.png';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
 import {
+  LocationDetectionError,
   OSM_ATTRIBUTION,
   SEARCH_RADII_KM,
-  detectCurrentBrowserCoordinates,
-  reverseGeocodeRequest,
+  detectLocationWithOptionalAddress,
   type NormalizedLocation,
   type SearchRadiusKm,
 } from '../services/locationService';
@@ -23,6 +23,8 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(10);
   const [detecting, setDetecting] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [locationNotice, setLocationNotice] = useState('');
+  const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
 
   function navigateToDoctors(locOverride?: NormalizedLocation | null) {
     const activeLoc = locOverride !== undefined ? locOverride : selectedLocation;
@@ -58,21 +60,32 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
     navigateToDoctors();
   }
 
-  async function handleUseCurrentLocation() {
+  async function handleUseCurrentLocation(highAccuracy = false) {
     setDetecting(true);
     setLocationError('');
+    setLocationNotice('');
+    setCanRetryHighAccuracy(false);
     try {
-      const coords = await detectCurrentBrowserCoordinates();
-      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
-      setSelectedLocation(location);
+      const result = await detectLocationWithOptionalAddress({ highAccuracy });
+      setSelectedLocation(result.location);
       setLocationInput(
-        [location.area, location.city, location.pinCode].filter(Boolean).join(', '),
+        result.addressLookupFailed
+          ? 'Current detected location'
+          : [result.location.area, result.location.city, result.location.pinCode]
+              .filter(Boolean)
+              .join(', '),
       );
+      if (result.notice) {
+        setLocationNotice(result.notice);
+      }
     } catch (err) {
+      if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
+        setCanRetryHighAccuracy(true);
+      }
       setLocationError(
         err instanceof Error
           ? err.message
-          : 'Unable to detect your location. Please enter your city or PIN code manually.',
+          : 'Device location is currently unavailable. Please enter your city or PIN code manually.',
       );
     } finally {
       setDetecting(false);
@@ -154,19 +167,31 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
             </form>
 
             <div className="hero-location-actions">
-              <button
-                type="button"
-                className="btn btn-outline btn-pill btn-sm location-gps-btn"
-                onClick={handleUseCurrentLocation}
-                disabled={detecting}
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="2" />
-                  <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-                  <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-                {detecting ? 'Detecting location...' : 'Use my current location'}
-              </button>
+              <div className="location-btn-row">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-pill btn-sm location-gps-btn"
+                  onClick={() => void handleUseCurrentLocation(false)}
+                  disabled={detecting}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="2" />
+                    <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+                    <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                  {detecting ? 'Detecting location...' : 'Use my current location'}
+                </button>
+
+                {canRetryHighAccuracy && !detecting && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pill btn-sm"
+                    onClick={() => void handleUseCurrentLocation(true)}
+                  >
+                    Retry with higher accuracy
+                  </button>
+                )}
+              </div>
 
               {selectedLocation && (
                 <div className="selected-location-bar">
@@ -174,7 +199,7 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                     <strong>Selected:</strong>{' '}
                     {[selectedLocation.area, selectedLocation.city, selectedLocation.pinCode]
                       .filter(Boolean)
-                      .join(', ')}
+                      .join(', ') || 'Current detected location'}
                   </span>
                   <label className="radius-inline-label" htmlFor="hero-radius-select">
                     Radius:
@@ -208,6 +233,12 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                     Clear
                   </button>
                 </div>
+              )}
+
+              {locationNotice && (
+                <p className="form-feedback form-feedback--info" role="status">
+                  {locationNotice}
+                </p>
               )}
 
               {locationError && (

@@ -15,10 +15,10 @@ import {
   type PublicDoctorListItemDto,
 } from '../services/doctorService';
 import {
+  LocationDetectionError,
   OSM_ATTRIBUTION,
   SEARCH_RADII_KM,
-  detectCurrentBrowserCoordinates,
-  reverseGeocodeRequest,
+  detectLocationWithOptionalAddress,
   type NormalizedLocation,
   type SearchRadiusKm,
 } from '../services/locationService';
@@ -91,6 +91,8 @@ export function DoctorsSearchPage() {
   );
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [locationNotice, setLocationNotice] = useState('');
+  const [canRetryHighAccuracy, setCanRetryHighAccuracy] = useState(false);
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
 
   const [specializations, setSpecializations] = useState<SpecializationDto[]>([]);
@@ -124,7 +126,15 @@ export function DoctorsSearchPage() {
       setDoctors(result.doctors);
       setPagination(result.pagination);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to load doctors.');
+      if (selectedLocation) {
+        setError(
+          err instanceof ApiClientError
+            ? `Nearby search unavailable: ${err.message}`
+            : 'Nearby doctor search is temporarily unavailable. You can still search by city, area, or PIN code.',
+        );
+      } else {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load doctors.');
+      }
     } finally {
       setLoading(false);
     }
@@ -134,24 +144,31 @@ export function DoctorsSearchPage() {
     void runSearch();
   }, [runSearch]);
 
-  async function handleUseCurrentLocation() {
+  async function handleUseCurrentLocation(highAccuracy = false) {
     setDetectingLocation(true);
     setLocationError('');
+    setLocationNotice('');
+    setCanRetryHighAccuracy(false);
     try {
-      const coords = await detectCurrentBrowserCoordinates();
-      const { location } = await reverseGeocodeRequest(coords.latitude, coords.longitude);
-      setSelectedLocation(location);
-      setLocationQuery(location.address);
+      const result = await detectLocationWithOptionalAddress({ highAccuracy });
+      setSelectedLocation(result.location);
+      setLocationQuery(result.addressLookupFailed ? '' : result.location.address);
+      if (result.notice) {
+        setLocationNotice(result.notice);
+      }
       const next = new URLSearchParams();
       if (q.trim()) next.set('q', q.trim());
       if (specialization) next.set('specialization', specialization);
       next.set('page', '1');
       setSearchParams(next);
     } catch (err) {
+      if (err instanceof LocationDetectionError && err.code === 'TIMEOUT' && !highAccuracy) {
+        setCanRetryHighAccuracy(true);
+      }
       setLocationError(
         err instanceof Error
           ? err.message
-          : 'Unable to detect your location. Please enter your city or PIN code manually.',
+          : 'Device location is currently unavailable. Please enter your city or PIN code manually.',
       );
     } finally {
       setDetectingLocation(false);
@@ -162,6 +179,8 @@ export function DoctorsSearchPage() {
     setSelectedLocation(null);
     setLocationQuery('');
     setLocationError('');
+    setLocationNotice('');
+    setCanRetryHighAccuracy(false);
     const next = new URLSearchParams(searchParams);
     next.set('page', '1');
     setSearchParams(next);
@@ -261,15 +280,24 @@ export function DoctorsSearchPage() {
                   </select>
                 </div>
 
-                <div className="directory-gps-wrap">
+                <div className="directory-gps-wrap location-btn-row">
                   <button
                     type="button"
                     className="btn btn-outline btn-pill btn-sm location-gps-btn"
-                    onClick={handleUseCurrentLocation}
+                    onClick={() => void handleUseCurrentLocation(false)}
                     disabled={detectingLocation}
                   >
                     {detectingLocation ? 'Detecting location...' : 'Use my current location'}
                   </button>
+                  {canRetryHighAccuracy && !detectingLocation && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-pill btn-sm"
+                      onClick={() => void handleUseCurrentLocation(true)}
+                    >
+                      Retry with higher accuracy
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -283,7 +311,7 @@ export function DoctorsSearchPage() {
                       selectedLocation.pinCode,
                     ]
                       .filter(Boolean)
-                      .join(', ')}{' '}
+                      .join(', ') || 'Current detected location'}{' '}
                     (within {radiusKm} km)
                   </span>
                   <button
@@ -294,6 +322,12 @@ export function DoctorsSearchPage() {
                     Switch to manual city/PIN
                   </button>
                   <span className="osm-attribution-note">{OSM_ATTRIBUTION}</span>
+                </div>
+              )}
+
+              {locationNotice && (
+                <div className="form-feedback form-feedback--info" role="status">
+                  {locationNotice}
                 </div>
               )}
 

@@ -193,22 +193,60 @@ test('LocationsService restricts suggestions to India, limits to 6, caches respo
     code: 'LOCATION_NOT_FOUND',
   });
 
-  // Timeout handling
+  // Timeout handling (initial attempt + 1 retry = 2 calls -> LOCATION_PROVIDER_TIMEOUT)
+  let timeoutCalls = 0;
   const slowService = new LocationsService({
     timeoutMs: 20,
-    fetchFn: (_input, init) =>
-      new Promise((_resolve, reject) => {
+    maxRetries: 1,
+    fetchFn: (_input, init) => {
+      timeoutCalls += 1;
+      return new Promise((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => {
           reject(new DOMException('Aborted', 'AbortError'));
         });
-      }),
+      });
+    },
   });
   await assert.rejects(() => slowService.suggestLocations('Mumbai'), {
-    code: 'LOCATION_PROVIDER_UNAVAILABLE',
+    code: 'LOCATION_PROVIDER_TIMEOUT',
   });
+  assert.equal(timeoutCalls, 2);
 
-  // HTTP 500 failure handling
+  // Transient 503 followed by 200 succeeds on single retry
+  let retryCalls = 0;
+  const recoveringService = new LocationsService({
+    maxRetries: 1,
+    fetchFn: async () => {
+      retryCalls += 1;
+      if (retryCalls === 1) {
+        return new Response('Temporary error', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              geometry: { type: 'Point', coordinates: [72.8777, 19.076] },
+              properties: {
+                name: 'Dadar',
+                city: 'Mumbai',
+                state: 'Maharashtra',
+                postcode: '400014',
+                countrycode: 'IN',
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    },
+  });
+  const recovered = await recoveringService.reverseGeocode(19.076, 72.8777);
+  assert.equal(retryCalls, 2);
+  assert.equal(recovered.city, 'Mumbai');
+
+  // HTTP 500 failure handling after retry
   const failingService = new LocationsService({
+    maxRetries: 1,
     fetchFn: async () => new Response('Server Error', { status: 500 }),
   });
   await assert.rejects(() => failingService.reverseGeocode(19.076, 72.8777), {
