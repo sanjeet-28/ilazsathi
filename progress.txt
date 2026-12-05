@@ -277,6 +277,11 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **CORS, CSRF, Trust Proxy & HTTPS Cookies (`backend/src/utils/origins.ts`, `backend/src/app.ts`, `backend/src/middlewares/auth.ts`, `backend/src/modules/auth/auth.routes.ts`, `backend/src/modules/auth/auth.controller.ts`)**: Added `isAllowedFrontendOrigin` allowing `*.trycloudflare.com` HTTPS origins only in non-production mode (preserving strict `FRONTEND_URL` enforcement in production), enabled `trust proxy` (`1` in dev when unset) so `X-Forwarded-Proto: https` sets `Secure` on `HttpOnly; SameSite=Lax` refresh cookies over Cloudflare HTTPS while keeping HTTP `localhost:5173` working.
 - **Verification**: Verified live public tunnel `https://publisher-newer-agree-searching.trycloudflare.com` (`/` `200`, `/api/v1/health` `200`, `/api/v1/doctors` `200`, `/auth/login` `200` with `HttpOnly; Secure` cookie, `/auth/refresh` `200`, `/messages/conversations` `200`, `/auth/logout` `200`), `54/54` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build`.
 
+### Doctor Dashboard Sidebar Redesign (Complete)
+- **Persistent Left Sidebar & Mobile Drawer (`DoctorDashboardPage.tsx`, `App.css`)**: Replaced the single long scrolling page with a persistent desktop sidebar (`Overview`, `Edit Profile`, `Verification Status`, `Documents / Upload ID`, `Appointments`, `Availability`, `Messages`, `Patient Feedback`, `Change Password`) synced with `?section=` URL query parameters and a collapsible mobile menu drawer (`<= 900px`).
+- **Overview & Individual Sections (`DoctorDashboardPage.tsx`)**: Added an Overview landing view with the Doctor Profile Summary Card (photo/placeholder, verified badge, qualification, specialisations, experience, location, fee, email & doctor verification statuses, `Edit Profile` CTA), 5 real-data appointment summary cards, prominent Pending Appointment Requests (Accept/Reject/Message), and Upcoming Appointments (`View All Appointments`), while isolating all existing forms, document upload/download, availability editor, messages list, private feedback, and password change into dedicated views.
+- **Verification**: `54/54` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

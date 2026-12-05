@@ -3449,3 +3449,199 @@ main {
     max-width: 88%;
   }
 }
+
+
+/* =========================================================
+   Doctor Dashboard Sidebar & Overview
+   ========================================================= */
+.doc-sidebar-toggle {
+  display: none;
+}
+
+.doc-dash-shell {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.doc-sidebar {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 12px;
+  position: sticky;
+  top: 84px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+
+.doc-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.doc-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.doc-sidebar-link:hover {
+  background: #eff7f8;
+  color: #086972;
+}
+
+.doc-sidebar-link--active {
+  background: #e2f3f5;
+  color: #086972;
+  font-weight: 700;
+}
+
+.doc-sidebar-label {
+  flex: 1 1 auto;
+}
+
+.doc-dash-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.doc-overview-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.doc-overview-profile-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.doc-overview-avatar-wrap {
+  width: 84px;
+  height: 84px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid #cde8ea;
+  background: #e6f6f7;
+}
+
+.doc-overview-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.doc-overview-avatar-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #0d8f99 0%, #086972 100%);
+  color: #ffffff;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.doc-overview-profile-meta {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-overview-profile-meta h2 {
+  margin: 0;
+}
+
+.doc-overview-chips {
+  padding-left: 0;
+}
+
+.doc-overview-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.doc-overview-edit-action {
+  margin-left: auto;
+}
+
+.doc-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.doc-stat-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-stat-label {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.doc-stat-value {
+  font-size: 1.45rem;
+  color: var(--color-navy);
+  font-weight: 800;
+}
+
+@media (max-width: 1024px) {
+  .doc-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .doc-sidebar-toggle {
+    display: inline-flex;
+  }
+
+  .doc-dash-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .doc-sidebar {
+    display: none;
+    position: static;
+  }
+
+  .doc-sidebar--open {
+    display: block;
+  }
+
+  .doc-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
