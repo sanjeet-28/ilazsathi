@@ -1,11 +1,22 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { HealthcareImage } from '../components/HealthcareImage';
 import { SectionHeading } from '../components/SectionHeading';
 import { HEALTHCARE_IMAGES } from '../lib/healthcareImages';
 
+const AUTO_ADVANCE_MS = 4500;
+
 export function HealthcareGallerySection() {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
   const total = HEALTHCARE_IMAGES.length;
+
+  useEffect(() => {
+    if (total <= 1 || isPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % total);
+    }, AUTO_ADVANCE_MS);
+    return () => window.clearInterval(timer);
+  }, [total, isPaused]);
 
   if (total === 0) {
     return null;
@@ -49,16 +60,40 @@ export function HealthcareGallerySection() {
           aria-label="Healthcare illustrative image gallery"
           tabIndex={0}
           onKeyDown={handleKeyDown}
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          onFocus={() => setIsPaused(true)}
+          onBlur={() => setIsPaused(false)}
         >
           <div className="gallery-stage">
-            <HealthcareImage
-              src={activeImage.src}
-              alt={activeImage.alt}
-              className="gallery-main-frame"
-            />
+            <div className="gallery-stage-viewport">
+              {HEALTHCARE_IMAGES.map((image, index) => {
+                const isActive = index === safeIndex;
+                return (
+                  <div
+                    key={image.id}
+                    className={`gallery-slide${isActive ? ' gallery-slide--active' : ''}`}
+                    aria-hidden={!isActive}
+                  >
+                    <HealthcareImage
+                      src={image.src}
+                      alt={isActive ? image.alt : ''}
+                      className="gallery-main-frame"
+                    />
+                  </div>
+                );
+              })}
+
+              <div className="gallery-progress-track" aria-hidden="true">
+                <div
+                  key={`${safeIndex}-${isPaused ? 'paused' : 'play'}`}
+                  className={`gallery-progress-fill${isPaused ? ' gallery-progress-fill--paused' : ''}`}
+                />
+              </div>
+            </div>
 
             <div className="gallery-overlay-bar">
-              <div className="gallery-caption" aria-live="polite">
+              <div key={safeIndex} className="gallery-caption" aria-live="polite">
                 <strong>{activeImage.caption}</strong>
                 <span>
                   Photo {safeIndex + 1} of {total} · Illustrative healthcare image
