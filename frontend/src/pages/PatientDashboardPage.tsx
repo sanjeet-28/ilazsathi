@@ -5,6 +5,7 @@ import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { OverviewMessagesCard } from '../components/OverviewMessagesCard';
 import { StarRatingInput } from '../components/StarRatingInput';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
@@ -696,6 +697,12 @@ export function PatientDashboardPage() {
                       </strong>
                     </div>
                   </div>
+
+                  <OverviewMessagesCard
+                    role="PATIENT"
+                    conversations={conversations}
+                    unreadCount={unreadMessagesTotal}
+                  />
 
                   {loading ? (
                     <div className="dashboard-card">

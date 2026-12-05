@@ -3708,3 +3708,156 @@ main {
   align-items: flex-start;
   gap: 10px;
 }
+
+
+/* =========================================================
+   Overview Messages Widget (Patient & Doctor Dashboards)
+   ========================================================= */
+.overview-messages-card {
+  border-color: #bfe3e6;
+  background: linear-gradient(180deg, #f6fcfc 0%, #ffffff 42%);
+  box-shadow: 0 8px 22px rgba(8, 105, 114, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.overview-messages-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.overview-messages-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.overview-messages-title-wrap h2 {
+  margin: 0;
+}
+
+.overview-messages-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2f3f5;
+  color: #086972;
+  flex-shrink: 0;
+}
+
+.overview-unread-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: #0b5ed7;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.overview-messages-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f8fbfc;
+  border: 1px dashed #c8e3e6;
+}
+
+.overview-messages-empty p {
+  margin: 0;
+}
+
+.overview-messages-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.overview-message-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  text-decoration: none;
+  color: var(--color-text);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.overview-message-row:hover {
+  background: #f2fafb;
+  border-color: #a9dce0;
+}
+
+.overview-message-peer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.overview-message-avatar,
+.overview-message-avatar-placeholder {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.overview-message-avatar-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #0d8f99 0%, #086972 100%);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.overview-message-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overview-message-preview {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview-message-time {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .overview-message-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

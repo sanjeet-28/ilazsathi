@@ -5,6 +5,7 @@ import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
+import { OverviewMessagesCard } from '../components/OverviewMessagesCard';
 import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { RatingSummaryBadge } from '../components/StarRatingInput';
 import { VerifiedBadge } from '../components/VerifiedBadge';
@@ -804,6 +805,14 @@ export function DoctorDashboardPage() {
                         </strong>
                       </div>
                     </div>
+
+                    <OverviewMessagesCard
+                      role="DOCTOR"
+                      conversations={conversations}
+                      unreadCount={unreadMessagesTotal}
+                      doctorVerified={profile.isVerified}
+                      onDoctorStartChat={() => selectSection('appointments')}
+                    />
 
                     {apptMessage && (
                       <div className="form-feedback form-feedback--info" role="status">

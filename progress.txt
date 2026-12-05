@@ -294,6 +294,10 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Frontend Support Center & Dashboards (`SupportPage.tsx`, `supportService.ts`, `App.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx`, `AdminDashboardPage.tsx`)**: Added `/support` & `/support/:ticketId`, **Contact ILAJ SATHI Support** sidebar link with headset icon in both Patient & Doctor Dashboards, lightweight 4s polling, `Asia/Kolkata` timestamps, privacy disclosure, and Admin **Support Center** tab with unread-ticket badge, search, filters, sorting, status management, and direct reply.
 - **Verification**: `57/57` backend tests (including `support.test.ts`), `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Dashboard Overview Messages Widget (Complete)
+- **Reusable Messages Overview Card (`OverviewMessagesCard.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx`, `App.css`)**: Added a prominent **Messages** widget on the Overview tab of both Patient and Doctor Dashboards showing live total unread count, latest 3 conversations with participant photo/initials, message preview, `Asia/Kolkata` timestamp, click-to-open `/messages/:id`, `"Open Messages"` CTA to `/messages`, and a `"Start a conversation"` empty state, while preserving the sidebar Messages option.
+- **Verification**: `6/6` frontend tests, `frontend` `tsc --noEmit`, and `vite build` passed.
+
 ---
 
 ## Current Project Status
