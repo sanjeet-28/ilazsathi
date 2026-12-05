@@ -282,6 +282,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Overview & Individual Sections (`DoctorDashboardPage.tsx`)**: Added an Overview landing view with the Doctor Profile Summary Card (photo/placeholder, verified badge, qualification, specialisations, experience, location, fee, email & doctor verification statuses, `Edit Profile` CTA), 5 real-data appointment summary cards, prominent Pending Appointment Requests (Accept/Reject/Message), and Upcoming Appointments (`View All Appointments`), while isolating all existing forms, document upload/download, availability editor, messages list, private feedback, and password change into dedicated views.
 - **Verification**: `54/54` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### Patient Dashboard Sidebar Redesign (Complete)
+- **Persistent Left Sidebar & Mobile Drawer (`PatientDashboardPage.tsx`, `App.css`)**: Replaced the single scrolling patient dashboard with a persistent left sidebar (`Overview`, `My Profile`, `My Appointments`, `Messages`, `My Reviews & Feedback`, `Change Password`, `Account Settings`) synced to `?section=` URL parameters and a collapsible mobile menu drawer (`<= 900px`).
+- **Patient Profile Editing & Review Feedback APIs (`auth.routes.ts`, `auth.controller.ts`, `auth.service.ts`, `auth.validators.ts`, `appointments.service.ts`, `authService.ts`, `appointmentService.ts`)**: Added `PATCH /api/v1/auth/me` (patient-only `fullName` & normalized `+91` `phone` update with phone uniqueness check) and included the patient's own `review.feedback` in patient-scoped `listMyAppointments` responses.
+- **Overview, Appointments, Messaging, Reviews & Settings (`PatientDashboardPage.tsx`)**: Added Overview profile card + 5 real-data appointment stat cards + next upcoming & recent activity, appointment status filters (`All`, `Pending`, `Confirmed`, `Upcoming`, `Completed`, `Cancelled`, `Rejected`) with 12-hour cancellation and expandable details, live conversations list, `My Reviews & Feedback` (submitted reviews + eligible completed appointments), `ChangePasswordCard`, and `Account Settings` with resend verification.
+- **Verification**: `55/55` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

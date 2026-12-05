@@ -38,6 +38,7 @@ export interface AppointmentDto {
   review?: {
     id: string;
     rating: number;
+    feedback?: string | null;
     createdAt: string;
   } | null;
 }

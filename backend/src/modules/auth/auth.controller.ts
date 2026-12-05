@@ -17,6 +17,7 @@ import {
   registerPatientSchema,
   registrationCheckSchema,
   resetPasswordSchema,
+  updatePatientProfileSchema,
   verifyEmailConfirmSchema,
 } from './auth.validators.js';
 
@@ -230,6 +231,30 @@ export class AuthController {
       }
 
       const user = await this.authService.getCurrentUser(req.auth.userId);
+      res.status(200).json({
+        success: true,
+        data: { user },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      if (req.auth.role !== 'PATIENT') {
+        throw new AppError(403, 'Only patients can update patient profile details', 'FORBIDDEN');
+      }
+      const parsed = updatePatientProfileSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Validation failed', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const user = await this.authService.updatePatientProfile(req.auth.userId, parsed.data);
       res.status(200).json({
         success: true,
         data: { user },

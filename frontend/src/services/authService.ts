@@ -225,6 +225,17 @@ export async function fetchCurrentUserRequest(): Promise<AuthUser> {
   return res.data.user;
 }
 
+export async function updateMyPatientProfileRequest(payload: {
+  fullName: string;
+  phone: string;
+}): Promise<AuthUser> {
+  const res = await apiFetch<MeResponse>('/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return res.data.user;
+}
+
 export async function logoutRequest(): Promise<void> {
   try {
     await apiFetch<{ success: boolean }>('/auth/logout', {

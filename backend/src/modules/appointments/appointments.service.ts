@@ -52,6 +52,7 @@ const APPOINTMENT_SELECT = {
     select: {
       id: true,
       rating: true,
+      feedback: true,
       createdAt: true,
     },
   },
@@ -65,7 +66,7 @@ function formatAppointmentList<
       user?: { accountStatus?: string } | null;
       [key: string]: unknown;
     };
-    review?: { id: string; rating: number; createdAt: Date } | null;
+    review?: { id: string; rating: number; feedback?: string | null; createdAt: Date } | null;
     [key: string]: unknown;
   },
 >(rows: T[], role: UserRole) {

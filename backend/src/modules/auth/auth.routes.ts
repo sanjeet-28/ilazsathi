@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  authorizeRoles,
   createAuthenticateMiddleware,
   createCsrfOriginCheck,
   loginRateLimiter,
@@ -87,6 +88,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   router.post('/refresh', refreshRateLimiter, verifyCsrfOrigin, controller.refresh);
   router.post('/logout', verifyCsrfOrigin, controller.logout);
   router.get('/me', authenticate, controller.me);
+  router.patch('/me', authenticate, authorizeRoles('PATIENT'), controller.updateMe);
   router.get('/me/photo', authenticate, controller.getMyPhoto);
   router.patch(
     '/me/photo',

@@ -18,6 +18,7 @@ import {
   registerDoctorSchema,
   registerPatientSchema,
   type ChangePasswordInput,
+  type UpdatePatientProfileInput,
   type ConfirmPendingRegistrationInput,
   type LoginInput,
   type RegisterDoctorInput,
@@ -968,6 +969,43 @@ export class AuthService {
           : null,
       };
     }
+  }
+
+  async updatePatientProfile(userId: string, input: UpdatePatientProfileInput) {
+    const existing = await this.db.patientProfile.findUnique({
+      where: { userId },
+      select: { id: true, phone: true },
+    });
+    if (!existing) {
+      throw new AppError(404, 'Patient profile not found', 'PATIENT_PROFILE_NOT_FOUND');
+    }
+
+    const digits = extractIndianMobileDigits(input.phone);
+    const variants = digits ? [input.phone, digits, `91${digits}`, `0${digits}`] : [input.phone];
+    const phoneConflict = await this.db.patientProfile.findFirst({
+      where: {
+        userId: { not: userId },
+        phone: { in: variants },
+      },
+      select: { id: true },
+    });
+    if (phoneConflict) {
+      throw new AppError(
+        409,
+        'This phone number is already associated with another account.',
+        'PHONE_IN_USE',
+      );
+    }
+
+    await this.db.patientProfile.update({
+      where: { userId },
+      data: {
+        fullName: input.fullName,
+        phone: input.phone,
+      },
+    });
+
+    return this.getCurrentUser(userId);
   }
 
   async getMyProfilePhoto(userId: string): Promise<{ storageKey: string; mimeType: string }> {

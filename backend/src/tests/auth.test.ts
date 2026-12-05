@@ -533,3 +533,58 @@ test('CSRF origin middleware allows HTTPS trycloudflare.com only in non-producti
   );
   assert.equal((prodTunnelBlocked as AppError).statusCode, 403);
 });
+
+test('AuthService.updatePatientProfile updates name/phone and rejects phone conflicts', async () => {
+  const updatedRows: Array<{ fullName: string; phone: string }> = [];
+  const mockDb = {
+    patientProfile: {
+      findUnique: async () => ({ id: 'pat-1', phone: '+919000000001' }),
+      findFirst: async ({ where }: { where: { phone: { in: string[] } } }) =>
+        where.phone.in.includes('+919999999999') ? { id: 'other-pat' } : null,
+      update: async ({ data }: { data: { fullName: string; phone: string } }) => {
+        updatedRows.push(data);
+        return data;
+      },
+    },
+    user: {
+      findUnique: async () => ({
+        id: 'u-1',
+        email: 'p1@example.com',
+        role: 'PATIENT',
+        accountStatus: 'ACTIVE',
+        emailVerifiedAt: new Date(),
+        createdAt: new Date(),
+        patientProfile: {
+          id: 'pat-1',
+          fullName: 'Updated Patient',
+          phone: '+919888888888',
+          profilePhotoStorageKey: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        doctorProfile: null,
+      }),
+    },
+  };
+
+  const service = new AuthService(
+    {
+      jwt: { secret: 'test-secret-minimum-32-characters-long', issuer: 'test', audience: 'test', expiresIn: '15m' },
+      refreshTokenTtlDays: 7,
+    },
+    mockDb as never,
+  );
+
+  await assert.rejects(
+    () => service.updatePatientProfile('u-1', { fullName: 'Other', phone: '+919999999999' }),
+    (err: unknown) => err instanceof AppError && err.code === 'PHONE_IN_USE',
+  );
+
+  const updated = await service.updatePatientProfile('u-1', {
+    fullName: 'Updated Patient',
+    phone: '+919888888888',
+  });
+  assert.equal(updatedRows.length, 1);
+  assert.equal(updated.patientProfile?.fullName, 'Updated Patient');
+  assert.equal(updated.patientProfile?.phone, '+919888888888');
+});

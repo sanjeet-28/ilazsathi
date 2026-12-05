@@ -186,7 +186,19 @@ export const changePasswordSchema = z
     message: 'New password and confirmation do not match',
   });
 
+export const updatePatientProfileSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters')
+      .max(150, 'Full name is too long'),
+    phone: indianMobileSchema,
+  })
+  .strict();
+
 export type RegistrationCheckInput = z.infer<typeof registrationCheckSchema>;
+export type UpdatePatientProfileInput = z.infer<typeof updatePatientProfileSchema>;
 export type RegisterPatientInput = z.infer<typeof registerPatientSchema>;
 export type RegisterDoctorInput = z.infer<typeof registerDoctorSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
