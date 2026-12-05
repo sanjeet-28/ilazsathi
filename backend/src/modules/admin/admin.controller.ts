@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import type { AdminVerificationService } from './admin.service.js';
+import { sendMessageSchema } from '../messages/messages.validators.js';
 import {
   adminAppointmentsQuerySchema,
   adminConversationMessagesQuerySchema,
@@ -167,6 +168,33 @@ export class AdminVerificationController {
         parsed.data,
       );
       res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  sendConversationMessage = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const parsed = sendMessageSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid message payload', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const conversationId = String(req.params.id ?? '');
+      const message = await this.adminService.sendConversationMessage(
+        req.auth.userId,
+        conversationId,
+        parsed.data,
+      );
+      res.status(201).json({ success: true, data: { message } });
     } catch (err) {
       next(err);
     }

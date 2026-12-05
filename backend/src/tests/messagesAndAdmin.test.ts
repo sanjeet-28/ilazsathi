@@ -122,7 +122,12 @@ function createMessagingMockDb() {
     },
     authSession: {
       findUnique: async ({ where }: { where: { id: string } }) => {
-        const userId = where.id === 's-admin' ? 'u-admin-1' : 'u-pat-1';
+        const userId =
+          where.id === 's-admin'
+            ? 'u-admin-1'
+            : where.id === 's-doc'
+              ? 'u-doc-1'
+              : 'u-pat-1';
         const user = users.get(userId)!;
         return {
           id: where.id,
@@ -421,6 +426,11 @@ test('messaging HTTP routes enforce auth, role restrictions, rate limit, and adm
     authorizeRoles('ADMIN'),
     adminCtrl.inspectConversationMessages,
   );
+  testRouter.post(
+    '/admin/conversations/:id/messages',
+    authorizeRoles('ADMIN'),
+    adminCtrl.sendConversationMessage,
+  );
   app.use('/api/v1', testRouter);
 
   app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -460,6 +470,26 @@ test('messaging HTTP routes enforce auth, role restrictions, rate limit, and adm
     });
     assert.equal(patToAdminRes.status, 403);
 
+    // Patient cannot send an admin moderation message
+    const patSendAdminRes = await fetch(`${base}/admin/conversations/${conv.id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${patToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Unauthorized admin impersonation' }),
+    });
+    assert.equal(patSendAdminRes.status, 403);
+
+    // Doctor cannot send an admin moderation message
+    const docToken = await signAccessToken(
+      { userId: 'u-doc-1', role: 'DOCTOR', sessionId: 's-doc' },
+      TEST_JWT,
+    );
+    const docSendAdminRes = await fetch(`${base}/admin/conversations/${conv.id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${docToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Doctor cannot use admin route' }),
+    });
+    assert.equal(docSendAdminRes.status, 403);
+
     // Admin can list users, appointments, conversations, and inspect messages (logged to AdminActivityLog)
     const usersRes = await fetch(`${base}/admin/users`, {
       headers: { Authorization: `Bearer ${adminToken}` },
@@ -486,6 +516,46 @@ test('messaging HTTP routes enforce auth, role restrictions, rate limit, and adm
     assert.equal(adminLogs.length, 1);
     assert.equal(adminLogs[0]!.action, 'CONVERSATION_VIEWED');
     assert.equal(adminLogs[0]!.targetId, conv.id);
+
+    // Admin validation rejects empty body
+    const emptyAdminSendRes = await fetch(`${base}/admin/conversations/${conv.id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: '   ' }),
+    });
+    assert.equal(emptyAdminSendRes.status, 400);
+
+    // Admin sends a moderation message into the conversation
+    const adminSendRes = await fetch(`${base}/admin/conversations/${conv.id}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'Please keep consultation notes respectful and concise.' }),
+    });
+    assert.equal(adminSendRes.status, 201);
+    const adminSendJson = (await adminSendRes.json()) as {
+      data: { message: { id: string; senderRole: string; body: string } };
+    };
+    assert.equal(adminSendJson.data.message.senderRole, 'ADMIN');
+    assert.equal(
+      adminSendJson.data.message.body,
+      'Please keep consultation notes respectful and concise.',
+    );
+    assert.equal(adminLogs.length, 2);
+    assert.equal(adminLogs[1]!.action, 'OTHER');
+    assert.equal(adminLogs[1]!.targetId, conv.id);
+
+    // Patient sees the admin message with senderRole=ADMIN and isMine=false
+    const patThread = await msgSvc.getConversationMessages(
+      { userId: 'u-pat-1', role: 'PATIENT' },
+      conv.id,
+      { page: 1, limit: 40 },
+    );
+    const adminMsgInPatThread = patThread.messages.find(
+      (m) => m.id === adminSendJson.data.message.id,
+    );
+    assert.ok(adminMsgInPatThread);
+    assert.equal(adminMsgInPatThread!.senderRole, 'ADMIN');
+    assert.equal(adminMsgInPatThread!.isMine, false);
 
     // Unauthenticated access to /messages fails with 401
     const unauthMsgRes = await fetch(`${base}/messages/conversations`);

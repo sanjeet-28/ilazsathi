@@ -14,6 +14,7 @@ import {
   listAdminConversationsRequest,
   listAdminDoctorsRequest,
   listAdminUsersRequest,
+  sendAdminConversationMessageRequest,
   type AdminAppointmentItemDto,
   type AdminConversationItemDto,
   type AdminConversationMessageDto,
@@ -37,7 +38,104 @@ import {
 } from '../services/supportService';
 import type { VerificationStatus } from '../types/auth';
 
-type AdminTab = 'doctors' | 'users' | 'appointments' | 'moderation' | 'support';
+type AdminTab = 'doctors' | 'users' | 'appointments' | 'moderation' | 'support' | 'security';
+
+function AdminSidebarIcon({ section }: { section: AdminTab }) {
+  switch (section) {
+    case 'doctors':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M18 11l2 2 3-3"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'users':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87m-4-12a4 4 0 0 1 0 7.75"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'appointments':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect
+            x="3"
+            y="4"
+            width="18"
+            height="18"
+            rx="2"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M16 2v4M8 2v4M3 10h18"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case 'moderation':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'support':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M4 13a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v-6h4M4 13v4a2 2 0 0 0 2 2h2v-6H4"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'security':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect
+            x="3"
+            y="11"
+            width="18"
+            height="11"
+            rx="2"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M7 11V7a5 5 0 0 1 10 0v4"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+  }
+}
 
 function formatIst(iso: string | null): string {
   if (!iso) return '—';
@@ -65,12 +163,21 @@ export function AdminDashboardPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const VALID_TABS = new Set<AdminTab>(['doctors', 'users', 'appointments', 'moderation', 'support']);
+  const VALID_TABS = new Set<AdminTab>([
+    'doctors',
+    'users',
+    'appointments',
+    'moderation',
+    'support',
+    'security',
+  ]);
   const rawTab = searchParams.get('tab') as AdminTab | null;
   const activeTab: AdminTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'doctors';
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   function setActiveTab(tab: AdminTab) {
     setSearchParams(tab === 'doctors' ? {} : { tab });
+    setDrawerOpen(false);
   }
 
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | undefined>('PENDING');
@@ -138,6 +245,9 @@ export function AdminDashboardPage() {
   });
   const [loadingModMessages, setLoadingModMessages] = useState(false);
   const [modMessagesError, setModMessagesError] = useState('');
+  const [modMessageDraft, setModMessageDraft] = useState('');
+  const [sendingModMessage, setSendingModMessage] = useState(false);
+  const [modSendError, setModSendError] = useState('');
 
   // Support Center state
   const [supportTickets, setSupportTickets] = useState<SupportTicketSummaryDto[]>([]);
@@ -362,6 +472,7 @@ export function AdminDashboardPage() {
   async function handleInspectConversation(conversationId: string, page = 1) {
     setLoadingModMessages(true);
     setModMessagesError('');
+    setModSendError('');
     try {
       const res = await inspectAdminConversationMessagesRequest(conversationId, page);
       setInspectedConv(res.conversation);
@@ -373,6 +484,45 @@ export function AdminDashboardPage() {
       );
     } finally {
       setLoadingModMessages(false);
+    }
+  }
+
+  async function handleSendModerationMessage(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!inspectedConv) return;
+    const trimmed = modMessageDraft.trim();
+    if (!trimmed) return;
+
+    setSendingModMessage(true);
+    setModSendError('');
+    try {
+      const clientMessageId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+      await sendAdminConversationMessageRequest(inspectedConv.id, {
+        body: trimmed,
+        clientMessageId,
+      });
+      setModMessageDraft('');
+      // Reload the latest page so the newly sent admin message is visible in chronological order
+      const targetPage = Math.max(1, inspectedPagination.totalPages);
+      const refreshed = await inspectAdminConversationMessagesRequest(inspectedConv.id, targetPage);
+      if (refreshed.pagination.totalPages > targetPage) {
+        await handleInspectConversation(inspectedConv.id, refreshed.pagination.totalPages);
+      } else {
+        setInspectedConv(refreshed.conversation);
+        setInspectedMessages(refreshed.messages);
+        setInspectedPagination(refreshed.pagination);
+      }
+      await loadConversations(convsPagination.page);
+    } catch (err) {
+      setModSendError(
+        err instanceof ApiClientError ? err.message : 'Unable to send admin message.',
+      );
+    } finally {
+      setSendingModMessage(false);
     }
   }
 
@@ -446,43 +596,104 @@ export function AdminDashboardPage() {
               <p className="field-hint">Signed in as {user?.email}</p>
             </div>
             <div className="header-actions">
-              <Link to="/notifications" className="btn btn-outline">
-                Notifications
-              </Link>
+              <button
+                type="button"
+                className="btn btn-outline doc-mobile-menu-btn"
+                aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((prev) => !prev)}
+              >
+                {drawerOpen ? 'Close Menu' : 'Admin Menu'}
+              </button>
               <button type="button" className="btn btn-outline" onClick={handleLogout}>
                 Log Out
               </button>
             </div>
           </div>
 
-          <div className="filter-bar admin-section-tabs" role="tablist" aria-label="Admin sections">
-            {(
-              [
-                { id: 'doctors', label: 'Doctor Management' },
-                { id: 'users', label: 'User Management' },
-                { id: 'appointments', label: 'Appointments' },
-                { id: 'moderation', label: 'Messaging Moderation' },
-                {
-                  id: 'support',
-                  label:
-                    supportUnreadCount > 0
-                      ? `Support Center (${supportUnreadCount})`
-                      : 'Support Center',
-                },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                className={`btn ${activeTab === tab.id ? 'btn-primary' : 'btn-outline'} btn-sm`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <div className="doc-dash-shell">
+            <aside
+              className={`doc-sidebar ${drawerOpen ? 'doc-sidebar--open' : ''}`}
+              aria-label="Admin dashboard navigation"
+            >
+              <nav className="doc-sidebar-nav">
+                <div className="admin-sidebar-group-label">Operations</div>
+                {(
+                  [
+                    { id: 'doctors', label: 'Doctor Management' },
+                    { id: 'users', label: 'User Management' },
+                    { id: 'appointments', label: 'Appointments' },
+                  ] as const
+                ).map((item) => {
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`doc-sidebar-link ${active ? 'doc-sidebar-link--active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => setActiveTab(item.id)}
+                    >
+                      <AdminSidebarIcon section={item.id} />
+                      <span className="doc-sidebar-label">{item.label}</span>
+                    </button>
+                  );
+                })}
+
+                <div className="admin-sidebar-group-label">Moderation &amp; Support</div>
+                <button
+                  type="button"
+                  className={`doc-sidebar-link ${
+                    activeTab === 'moderation' ? 'doc-sidebar-link--active' : ''
+                  }`}
+                  aria-current={activeTab === 'moderation' ? 'page' : undefined}
+                  onClick={() => setActiveTab('moderation')}
+                >
+                  <AdminSidebarIcon section="moderation" />
+                  <span className="doc-sidebar-label">Message Moderation</span>
+                </button>
+                <button
+                  type="button"
+                  className={`doc-sidebar-link ${
+                    activeTab === 'support' ? 'doc-sidebar-link--active' : ''
+                  }`}
+                  aria-current={activeTab === 'support' ? 'page' : undefined}
+                  onClick={() => setActiveTab('support')}
+                >
+                  <AdminSidebarIcon section="support" />
+                  <span className="doc-sidebar-label">Support Center</span>
+                  {supportUnreadCount > 0 && (
+                    <span className="chat-unread-badge">{supportUnreadCount}</span>
+                  )}
+                </button>
+                <Link to="/notifications" className="doc-sidebar-link">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="doc-sidebar-label">Notifications</span>
+                </Link>
+
+                <div className="admin-sidebar-group-label">Account</div>
+                <button
+                  type="button"
+                  className={`doc-sidebar-link ${
+                    activeTab === 'security' ? 'doc-sidebar-link--active' : ''
+                  }`}
+                  aria-current={activeTab === 'security' ? 'page' : undefined}
+                  onClick={() => setActiveTab('security')}
+                >
+                  <AdminSidebarIcon section="security" />
+                  <span className="doc-sidebar-label">Account Security</span>
+                </button>
+              </nav>
+            </aside>
+
+            <div className="doc-dash-content">
 
           {activeTab === 'doctors' && (
             <>
@@ -909,9 +1120,9 @@ export function AdminDashboardPage() {
           {activeTab === 'moderation' && (
             <div className="dashboard-stack">
               <div className="form-feedback form-feedback--info" role="status">
-                Read-only moderation view. Opening a conversation records an audit event in{' '}
-                <code>AdminActivityLog</code>. Administrators cannot send, edit, or impersonate
-                participants.
+                Moderation &amp; Support Chat. Opening or messaging in a conversation records an
+                audit event in <code>AdminActivityLog</code>. Messages you send are visibly
+                labeled <strong>ILAJ SATHI Admin</strong> for both participants.
               </div>
 
               <section className="dashboard-card">
@@ -995,7 +1206,7 @@ export function AdminDashboardPage() {
                               className="btn btn-outline btn-sm"
                               onClick={() => void handleInspectConversation(c.id, 1)}
                             >
-                              Inspect (Read-Only)
+                              Open Chat
                             </button>
                           </li>
                         ))}
@@ -1028,83 +1239,152 @@ export function AdminDashboardPage() {
                   </div>
 
                   <div>
-                    <h3>Read-Only Message Log</h3>
                     {loadingModMessages ? (
-                      <p>Loading messages...</p>
+                      <div className="admin-mod-chat-card">
+                        <p className="chat-status-msg">Loading conversation...</p>
+                      </div>
                     ) : modMessagesError ? (
                       <div className="form-feedback form-feedback--error" role="alert">
                         {modMessagesError}
                       </div>
                     ) : !inspectedConv ? (
-                      <p className="field-hint">
-                        Select a conversation to inspect its messages in read-only mode.
-                      </p>
+                      <div className="admin-mod-chat-card">
+                        <p className="chat-empty-thread">
+                          Select a conversation from the left to view chat history and send
+                          moderation messages.
+                        </p>
+                      </div>
                     ) : (
-                      <div className="review-detail">
-                        <p className="doc-sub">
-                          <strong>Patient:</strong> {inspectedConv.patient.fullName} (
-                          {inspectedConv.patient.email})
-                        </p>
-                        <p className="doc-sub">
-                          <strong>Doctor:</strong> {inspectedConv.doctor.fullName} (
-                          {inspectedConv.doctor.email})
-                        </p>
-                        {inspectedConv.reportReason && (
-                          <div className="form-feedback form-feedback--error">
-                            Reported ({inspectedConv.reportedByRole}): {inspectedConv.reportReason}
-                          </div>
-                        )}
-                        {inspectedMessages.length === 0 ? (
-                          <p className="field-hint">No messages in this conversation.</p>
-                        ) : (
-                          <ul className="review-list">
-                            {inspectedMessages.map((m) => (
-                              <li key={m.id} className="review-item">
-                                <div className="review-meta">
-                                  <strong>{m.senderRole}</strong>
-                                  <span>{formatIst(m.createdAt)}</span>
-                                </div>
-                                <p>{m.body}</p>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                      <div className="admin-mod-chat-card">
+                        <header className="admin-mod-chat-header">
+                          <h3>
+                            {inspectedConv.patient.fullName} &harr; {inspectedConv.doctor.fullName}
+                          </h3>
+                          <p className="doc-sub">
+                            <strong>Patient:</strong> {inspectedConv.patient.email} ·{' '}
+                            <strong>Doctor:</strong> {inspectedConv.doctor.email} (
+                            {inspectedConv.doctor.area}, {inspectedConv.doctor.city})
+                          </p>
+                          {inspectedConv.reportReason && (
+                            <div className="form-feedback form-feedback--error">
+                              Reported ({inspectedConv.reportedByRole}):{' '}
+                              {inspectedConv.reportReason}
+                            </div>
+                          )}
+                          {inspectedConv.blockedAt && (
+                            <div className="form-feedback form-feedback--info">
+                              Blocked by {inspectedConv.blockedByRole}
+                              {inspectedConv.blockedReason
+                                ? `: ${inspectedConv.blockedReason}`
+                                : ''}
+                            </div>
+                          )}
+                        </header>
 
-                        {inspectedPagination.totalPages > 1 && (
-                          <div className="pagination-bar">
+                        <div className="chat-messages-scroll admin-mod-chat-scroll">
+                          {inspectedPagination.totalPages > 1 && (
+                            <div className="pagination-bar">
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                disabled={inspectedPagination.page <= 1}
+                                onClick={() =>
+                                  void handleInspectConversation(
+                                    inspectedConv.id,
+                                    inspectedPagination.page - 1,
+                                  )
+                                }
+                              >
+                                Older
+                              </button>
+                              <span>
+                                Page {inspectedPagination.page} of {inspectedPagination.totalPages}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                disabled={
+                                  inspectedPagination.page >= inspectedPagination.totalPages
+                                }
+                                onClick={() =>
+                                  void handleInspectConversation(
+                                    inspectedConv.id,
+                                    inspectedPagination.page + 1,
+                                  )
+                                }
+                              >
+                                Newer
+                              </button>
+                            </div>
+                          )}
+
+                          {inspectedMessages.length === 0 ? (
+                            <p className="chat-status-msg">No messages in this conversation.</p>
+                          ) : (
+                            inspectedMessages.map((m) => {
+                              const isAdmin = m.senderRole === 'ADMIN';
+                              const isDoctor = m.senderRole === 'DOCTOR';
+                              const rowClass = isAdmin
+                                ? 'chat-bubble-row--admin'
+                                : isDoctor
+                                  ? 'chat-bubble-row--mine'
+                                  : 'chat-bubble-row--theirs';
+                              const bubbleClass = isAdmin
+                                ? 'chat-bubble--admin'
+                                : isDoctor
+                                  ? 'chat-bubble--mod-doctor'
+                                  : 'chat-bubble--theirs';
+
+                              return (
+                                <div key={m.id} className={`chat-bubble-row ${rowClass}`}>
+                                  <div className={`chat-bubble ${bubbleClass}`}>
+                                    {isAdmin ? (
+                                      <div className="chat-bubble-sender-badge">
+                                        ILAJ SATHI Admin
+                                      </div>
+                                    ) : (
+                                      <div className="chat-bubble-sender-label">
+                                        {isDoctor
+                                          ? `Doctor · ${inspectedConv.doctor.fullName}`
+                                          : `Patient · ${inspectedConv.patient.fullName}`}
+                                      </div>
+                                    )}
+                                    <p className="chat-bubble-body">{m.body}</p>
+                                    <div className="chat-bubble-meta">
+                                      <span>{formatIst(m.createdAt)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+
+                        <div className="chat-composer-wrap">
+                          {modSendError && (
+                            <p className="field-error" role="alert">
+                              {modSendError}
+                            </p>
+                          )}
+                          <form className="chat-composer" onSubmit={handleSendModerationMessage}>
+                            <input
+                              type="text"
+                              placeholder="Write a message as ILAJ SATHI Admin..."
+                              value={modMessageDraft}
+                              onChange={(e) => setModMessageDraft(e.target.value)}
+                              maxLength={2000}
+                              disabled={sendingModMessage}
+                              aria-label="Admin moderation message"
+                            />
                             <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              disabled={inspectedPagination.page <= 1}
-                              onClick={() =>
-                                void handleInspectConversation(
-                                  inspectedConv.id,
-                                  inspectedPagination.page - 1,
-                                )
-                              }
+                              type="submit"
+                              className="btn btn-primary btn-pill"
+                              disabled={sendingModMessage || !modMessageDraft.trim()}
                             >
-                              Previous
+                              {sendingModMessage ? 'Sending...' : 'Send as Admin'}
                             </button>
-                            <span>
-                              Page {inspectedPagination.page} of {inspectedPagination.totalPages}
-                            </span>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              disabled={
-                                inspectedPagination.page >= inspectedPagination.totalPages
-                              }
-                              onClick={() =>
-                                void handleInspectConversation(
-                                  inspectedConv.id,
-                                  inspectedPagination.page + 1,
-                                )
-                              }
-                            >
-                              Next
-                            </button>
-                          </div>
-                        )}
+                          </form>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1344,7 +1624,9 @@ export function AdminDashboardPage() {
             </section>
           )}
 
-          <ChangePasswordCard />
+          {activeTab === 'security' && <ChangePasswordCard />}
+            </div>
+          </div>
         </div>
       </main>
 

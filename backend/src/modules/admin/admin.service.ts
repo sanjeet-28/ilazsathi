@@ -12,8 +12,9 @@ import type {
   AdminDecisionInput,
   AdminUsersQuery,
 } from './admin.validators.js';
-import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
+import { isPrismaMissingSchemaError, isPrismaUniqueError } from '../../utils/prismaErrors.js';
 import { emitNotification } from '../notifications/notifications.service.js';
+import type { SendMessageInput } from '../messages/messages.validators.js';
 
 function mapDecisionToAdminAction(decision: 'APPROVED' | 'REJECTED' | 'SUSPENDED'): AdminActionType {
   switch (decision) {
@@ -606,7 +607,7 @@ export class AdminVerificationService {
           action: 'CONVERSATION_VIEWED',
           targetEntity: 'Conversation',
           targetId: conversationId,
-          summary: `Admin inspected conversation ${conversationId} in read-only moderation mode`,
+          summary: `Admin inspected conversation ${conversationId} in moderation mode`,
           metadata: {
             page: query.page,
             limit: query.limit,
@@ -647,6 +648,131 @@ export class AdminVerificationService {
           totalPages: Math.max(1, Math.ceil(total / query.limit)),
         },
       };
+    } catch (err) {
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Messaging database migration is pending for this feature.',
+          'DATABASE_MIGRATION_PENDING',
+        );
+      }
+      throw err;
+    }
+  }
+
+  async sendConversationMessage(
+    adminUserId: string,
+    conversationId: string,
+    input: SendMessageInput,
+  ) {
+    try {
+      const conversation = await this.db.conversation.findUnique({
+        where: { id: conversationId },
+        select: {
+          id: true,
+          patient: { select: { userId: true, fullName: true } },
+          doctor: { select: { userId: true, fullName: true } },
+        },
+      });
+
+      if (!conversation) {
+        throw new AppError(404, 'Conversation not found', 'CONVERSATION_NOT_FOUND');
+      }
+
+      const preview = `ILAJ SATHI Admin: ${input.body}`.slice(0, 150);
+
+      try {
+        const created = await this.db.$transaction(async (tx) => {
+          const msg = await tx.message.create({
+            data: {
+              conversationId: conversation.id,
+              senderUserId: adminUserId,
+              senderRole: 'ADMIN',
+              body: input.body,
+              clientMessageId: input.clientMessageId ?? null,
+            },
+            select: {
+              id: true,
+              conversationId: true,
+              senderRole: true,
+              body: true,
+              createdAt: true,
+            },
+          });
+
+          await tx.conversation.update({
+            where: { id: conversation.id },
+            data: {
+              lastMessageAt: msg.createdAt,
+              lastMessagePreview: preview,
+            },
+          });
+
+          await emitNotification(
+            {
+              recipientUserId: conversation.patient.userId,
+              type: 'MESSAGE_RECEIVED',
+              title: 'New message from ILAJ SATHI Admin',
+              message: 'An ILAJ SATHI administrator sent a message in your conversation.',
+              entityType: 'Conversation',
+              entityId: conversation.id,
+              idempotencyKey: `notif:msg:${msg.id}:patient`,
+            },
+            tx,
+          );
+
+          await emitNotification(
+            {
+              recipientUserId: conversation.doctor.userId,
+              type: 'MESSAGE_RECEIVED',
+              title: 'New message from ILAJ SATHI Admin',
+              message: 'An ILAJ SATHI administrator sent a message in your conversation.',
+              entityType: 'Conversation',
+              entityId: conversation.id,
+              idempotencyKey: `notif:msg:${msg.id}:doctor`,
+            },
+            tx,
+          );
+
+          await tx.adminActivityLog.create({
+            data: {
+              adminUserId,
+              action: 'OTHER',
+              targetEntity: 'Conversation',
+              targetId: conversation.id,
+              summary: `Admin sent a moderation message in conversation ${conversation.id}`,
+              metadata: {
+                event: 'CONVERSATION_MESSAGE_SENT',
+                messageId: msg.id,
+              },
+            },
+          });
+
+          return msg;
+        });
+
+        return created;
+      } catch (err) {
+        if (isPrismaUniqueError(err) && input.clientMessageId) {
+          const existing = await this.db.message.findFirst({
+            where: {
+              conversationId: conversation.id,
+              clientMessageId: input.clientMessageId,
+            },
+            select: {
+              id: true,
+              conversationId: true,
+              senderRole: true,
+              body: true,
+              createdAt: true,
+            },
+          });
+          if (existing) {
+            return existing;
+          }
+        }
+        throw err;
+      }
     } catch (err) {
       if (isPrismaMissingSchemaError(err)) {
         throw new AppError(

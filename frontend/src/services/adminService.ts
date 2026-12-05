@@ -217,3 +217,17 @@ export async function inspectAdminConversationMessagesRequest(
   }>(`/admin/conversations/${conversationId}/messages?page=${page}`);
   return res.data;
 }
+
+export async function sendAdminConversationMessageRequest(
+  conversationId: string,
+  payload: { body: string; clientMessageId?: string },
+): Promise<AdminConversationMessageDto> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { message: AdminConversationMessageDto };
+  }>(`/admin/conversations/${conversationId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.data.message;
+}

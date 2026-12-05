@@ -578,24 +578,30 @@ export function MessagesPage() {
                         </p>
                       ) : (
                         messages.map((msg) => {
+                          const isAdminMsg = msg.senderRole === 'ADMIN';
                           const showReadReceipt =
                             msg.id === latestOwnMessageId &&
                             otherLastReadAt &&
                             new Date(otherLastReadAt).getTime() >=
                               new Date(msg.createdAt).getTime();
 
+                          const rowClass = isAdminMsg
+                            ? 'chat-bubble-row--admin'
+                            : msg.isMine
+                              ? 'chat-bubble-row--mine'
+                              : 'chat-bubble-row--theirs';
+                          const bubbleClass = isAdminMsg
+                            ? 'chat-bubble--admin'
+                            : msg.isMine
+                              ? 'chat-bubble--mine'
+                              : 'chat-bubble--theirs';
+
                           return (
-                            <div
-                              key={msg.id}
-                              className={`chat-bubble-row ${
-                                msg.isMine ? 'chat-bubble-row--mine' : 'chat-bubble-row--theirs'
-                              }`}
-                            >
-                              <div
-                                className={`chat-bubble ${
-                                  msg.isMine ? 'chat-bubble--mine' : 'chat-bubble--theirs'
-                                }`}
-                              >
+                            <div key={msg.id} className={`chat-bubble-row ${rowClass}`}>
+                              <div className={`chat-bubble ${bubbleClass}`}>
+                                {isAdminMsg && (
+                                  <div className="chat-bubble-sender-badge">ILAJ SATHI Admin</div>
+                                )}
                                 <p className="chat-bubble-body">{msg.body}</p>
                                 <div className="chat-bubble-meta">
                                   <span>{formatIstTimestamp(msg.createdAt)}</span>

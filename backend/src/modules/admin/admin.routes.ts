@@ -23,6 +23,7 @@ export function createAdminRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Rout
   router.get('/appointments', controller.listAppointments);
   router.get('/conversations', controller.listConversations);
   router.get('/conversations/:id/messages', controller.inspectConversationMessages);
+  router.post('/conversations/:id/messages', controller.sendConversationMessage);
   router.get('/support/tickets', supportController.listAdminTickets);
   router.get('/support/unread-count', supportController.getAdminUnreadCount);
   router.get('/support/tickets/:id', supportController.getAdminTicket);
