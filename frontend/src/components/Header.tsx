@@ -134,13 +134,13 @@ export function Header() {
               </a>
             </li>
             <li>
-              <a
-                href="/#trust"
-                className="nav-link"
+              <NavLink
+                to={user?.role === 'ADMIN' ? '/admin/dashboard?tab=support' : '/support'}
+                className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
                 onClick={() => setMenuOpen(false)}
               >
-                Contact
-              </a>
+                Contact ILAJ SATHI Support
+              </NavLink>
             </li>
           </ul>
 
