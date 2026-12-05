@@ -2,7 +2,14 @@ import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import type { AdminVerificationService } from './admin.service.js';
-import { adminDecisionSchema, adminDoctorsQuerySchema } from './admin.validators.js';
+import {
+  adminAppointmentsQuerySchema,
+  adminConversationMessagesQuerySchema,
+  adminConversationsQuerySchema,
+  adminDecisionSchema,
+  adminDoctorsQuerySchema,
+  adminUsersQuerySchema,
+} from './admin.validators.js';
 
 export class AdminVerificationController {
   constructor(private readonly adminService: AdminVerificationService) {}
@@ -88,6 +95,78 @@ export class AdminVerificationController {
         success: true,
         data: result,
       });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listUsers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = adminUsersQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid query parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const data = await this.adminService.listUsers(parsed.data);
+      res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listAppointments = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = adminAppointmentsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid query parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const data = await this.adminService.listAppointments(parsed.data);
+      res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listConversations = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const parsed = adminConversationsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid query parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const data = await this.adminService.listConversationsForModeration(parsed.data);
+      res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  inspectConversationMessages = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const parsed = adminConversationMessagesQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid query parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const conversationId = String(req.params.id ?? '');
+      const data = await this.adminService.inspectConversationMessages(
+        req.auth.userId,
+        conversationId,
+        parsed.data,
+      );
+      res.status(200).json({ success: true, data });
     } catch (err) {
       next(err);
     }

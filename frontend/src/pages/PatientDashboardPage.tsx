@@ -15,6 +15,7 @@ import {
   type AppointmentDto,
 } from '../services/appointmentService';
 import { submitAppointmentReviewRequest } from '../services/doctorService';
+import { startConversationRequest } from '../services/messagesService';
 import { formatIstDateTime, formatIstTimeRange } from '../utils/dateTime';
 
 export function PatientDashboardPage() {
@@ -113,6 +114,9 @@ export function PatientDashboardPage() {
               <h1>Welcome, {user?.patientProfile?.fullName || user?.email}</h1>
             </div>
             <div className="header-actions">
+              <Link to="/messages" className="btn btn-outline">
+                Messages
+              </Link>
               <Link to="/doctors" className="btn btn-primary">
                 Find Doctors
               </Link>
@@ -263,16 +267,38 @@ export function PatientDashboardPage() {
                             </div>
                           )}
                         </div>
-                        {canCancel && (
+                        <div className="action-row">
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
-                            disabled={cancellingId === appt.id}
-                            onClick={() => handleCancel(appt.id)}
+                            onClick={async () => {
+                              try {
+                                const conv = await startConversationRequest({
+                                  doctorId: appt.doctor.id,
+                                });
+                                navigate(`/messages/${conv.id}`);
+                              } catch (err) {
+                                setError(
+                                  err instanceof ApiClientError
+                                    ? err.message
+                                    : 'Unable to open chat.',
+                                );
+                              }
+                            }}
                           >
-                            {cancellingId === appt.id ? 'Cancelling...' : 'Cancel'}
+                            Chat with Doctor
                           </button>
-                        )}
+                          {canCancel && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={cancellingId === appt.id}
+                              onClick={() => handleCancel(appt.id)}
+                            >
+                              {cancellingId === appt.id ? 'Cancelling...' : 'Cancel'}
+                            </button>
+                          )}
+                        </div>
                       </li>
                     );
                   })}

@@ -255,6 +255,13 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
   - `p1@g.com` & `p2@g.com`: `ACTIVE`, email-verified `PATIENT` accounts with unique synthetic `+91` phone numbers.
 - **Verification**: Verified all 12 accounts, idempotency on re-run, 5 km Hauz Khas search (`dr1`–`dr3` at 0–0.1 km with exact coordinates hidden), and `51/51` backend tests + `tsc --noEmit`.
 
+### Doctor Profile Redesign, Patient-Doctor Messaging & Admin Oversight (Implemented; Migration Pending Approval)
+- **Reusable Doctor Profile Card (`DoctorProfileCard.tsx`, `DoctorsSearchPage.tsx`, `DoctorProfilePage.tsx`, `App.css`)**: Recreated the doctor card layout with profile photo (or clean initials placeholder), blue verified tick (strictly `ACTIVE` + `APPROVED`), qualification, experience, rounded specialisation chips, real completed-appointment rating & review count, clinic location bar, approximate distance when patient location is set, and `Book Appointment` + `Chat with Doctor` actions (without fabricating online status or satisfaction metrics).
+- **Patient-Doctor Messaging (`backend/src/modules/messages/`, `frontend/src/pages/MessagesPage.tsx`, `messagesService.ts`)**: Added `/api/v1/messages/*` endpoints (conversation list/search, start/get, paginated + `?after=` polling messages, IST timestamps, read/unread counters, rate-limited sends, block/report controls, strict ownership & sender derivation) and `/messages` + `/messages/:conversationId` responsive UI, plus `Header.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx` chat navigation and pre-chat + footer privacy disclosure.
+- **Database Migration Prepared (Not Applied)**: Added `Conversation`, `Message`, and `AdminActionType.CONVERSATION_VIEWED` to `backend/prisma/schema.prisma` and created `backend/prisma/migrations/20261206_patient_doctor_messaging/migration.sql` (formatted, validated, Prisma client generated; awaiting explicit user approval before running `prisma migrate deploy`).
+- **Expanded Admin Dashboard (`backend/src/modules/admin/`, `frontend/src/pages/AdminDashboardPage.tsx`)**: Extended existing dashboard with `Doctor Management`, `User Management`, `Appointments`, and `Messaging Moderation` (participant search, doctor/patient/date filters, paginated read-only inspection, and `AdminActivityLog` `CONVERSATION_VIEWED` audit logging).
+- **Verification**: `53/53` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

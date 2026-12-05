@@ -1,15 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { DoctorProfileCard } from '../components/DoctorProfileCard';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
-import { RatingSummaryBadge } from '../components/StarRatingInput';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { createAppointmentRequest } from '../services/appointmentService';
 import {
   getPublicDoctorByIdRequest,
-  getPublicDoctorPhotoUrl,
   getPublicDoctorSlotsRequest,
   type DoctorSlotDto,
   type PublicDoctorDetailDto,
@@ -130,73 +129,52 @@ export function DoctorProfilePage() {
             </div>
           ) : (
             <div className="dashboard-grid">
-              <section className="dashboard-card">
-                <div className="profile-header-with-photo">
-                  {doctor.hasProfilePhoto && (
-                    <img
-                      src={getPublicDoctorPhotoUrl(doctor.id)}
-                      alt={`${doctor.fullName} profile photo`}
-                      className="profile-avatar-lg"
-                    />
-                  )}
-                  <div className="profile-header-meta">
-                    <div className="doctor-name-row">
-                      <h1>{doctor.fullName}</h1>
-                      <VerifiedBadge isVerified={doctor.isVerified} />
+              <div className="doctor-profile-left-col">
+                <DoctorProfileCard
+                  doctor={doctor}
+                  headingLevel="h1"
+                  onBookAppointment={() => {
+                    const el = document.getElementById('slot-date');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                  }}
+                />
+
+                <section className="dashboard-card">
+                  <h2>About &amp; Schedule</h2>
+                  <p>{doctor.bio || 'No biography provided.'}</p>
+
+                  <dl className="profile-dl">
+                    <div>
+                      <dt>Consultation Fee &amp; Duration</dt>
+                      <dd>
+                        {doctor.consultationFee !== null
+                          ? `INR ${doctor.consultationFee}`
+                          : 'Consult clinic'}{' '}
+                        · {doctor.consultationDurationMin} mins
+                      </dd>
                     </div>
-                    <p className="doctor-qual">{doctor.qualification}</p>
-                    <RatingSummaryBadge
-                      averageRating={doctor.ratingSummary.averageRating}
-                      reviewCount={doctor.ratingSummary.reviewCount}
-                    />
-                  </div>
-                </div>
-                <p>{doctor.bio || 'No biography provided.'}</p>
+                  </dl>
 
-                <dl className="profile-dl">
-                  <div>
-                    <dt>Specializations</dt>
-                    <dd>{doctor.specializations.map((s) => s.specialization.name).join(', ')}</dd>
+                  <div className="doc-list-wrap">
+                    <h3>Weekly Schedule (Asia/Kolkata)</h3>
+                    {doctor.availabilities.length === 0 ? (
+                      <p className="field-hint">No weekly availability windows configured yet.</p>
+                    ) : (
+                      <ul className="doc-list">
+                        {doctor.availabilities.map((w) => (
+                          <li key={w.id} className="doc-item">
+                            <strong>{WEEKDAY_NAMES[w.dayOfWeek]}</strong>
+                            <span>
+                              {w.startTime} – {w.endTime} IST ({w.slotDurationMin}m slots)
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                  <div>
-                    <dt>Experience</dt>
-                    <dd>{doctor.experienceYears} years</dd>
-                  </div>
-                  <div>
-                    <dt>Clinic Location</dt>
-                    <dd>
-                      {doctor.area}, {doctor.city} - {doctor.pinCode}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Consultation Fee &amp; Duration</dt>
-                    <dd>
-                      {doctor.consultationFee !== null
-                        ? `INR ${doctor.consultationFee}`
-                        : 'Consult clinic'}{' '}
-                      · {doctor.consultationDurationMin} mins
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="doc-list-wrap">
-                  <h3>Weekly Schedule (Asia/Kolkata)</h3>
-                  {doctor.availabilities.length === 0 ? (
-                    <p className="field-hint">No weekly availability windows configured yet.</p>
-                  ) : (
-                    <ul className="doc-list">
-                      {doctor.availabilities.map((w) => (
-                        <li key={w.id} className="doc-item">
-                          <strong>{WEEKDAY_NAMES[w.dayOfWeek]}</strong>
-                          <span>
-                            {w.startTime} – {w.endTime} IST ({w.slotDurationMin}m slots)
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </section>
+                </section>
+              </div>
 
               <section className="dashboard-card">
                 <div className="doctor-name-row">

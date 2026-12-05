@@ -16,6 +16,10 @@ export function createAdminRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Rout
   router.get('/doctors/:id', controller.getDoctorDetail);
   router.get('/doctors/:id/documents/:documentId', controller.downloadDoctorDocument);
   router.post('/doctors/:id/decision', controller.decide);
+  router.get('/users', controller.listUsers);
+  router.get('/appointments', controller.listAppointments);
+  router.get('/conversations', controller.listConversations);
+  router.get('/conversations/:id/messages', controller.inspectConversationMessages);
 
   return router;
 }

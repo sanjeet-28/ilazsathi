@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, Link } from 'react-router';
 import { AccountPhotoCard } from '../components/AccountPhotoCard';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
@@ -11,6 +11,7 @@ import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
+import { startConversationRequest } from '../services/messagesService';
 import {
   cancelAppointmentRequest,
   decideAppointmentRequest,
@@ -366,9 +367,16 @@ export function DoctorDashboardPage() {
                 <VerifiedBadge isVerified={profile?.isVerified} />
               </div>
             </div>
-            <button type="button" className="btn btn-outline" onClick={handleLogout}>
-              Log Out
-            </button>
+            <div className="header-actions">
+              {profile?.isVerified && (
+                <Link to="/messages" className="btn btn-outline">
+                  Messages
+                </Link>
+              )}
+              <button type="button" className="btn btn-outline" onClick={handleLogout}>
+                Log Out
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -913,6 +921,31 @@ export function DoctorDashboardPage() {
                           )}
                           {appt.cancellationReason && (
                             <div className="doc-sub">Cancellation Note: {appt.cancellationReason}</div>
+                          )}
+
+                          {profile.isVerified && (
+                            <div className="decision-actions">
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={async () => {
+                                  try {
+                                    const conv = await startConversationRequest({
+                                      patientId: appt.patient.id,
+                                    });
+                                    navigate(`/messages/${conv.id}`);
+                                  } catch (err) {
+                                    setApptError(
+                                      err instanceof ApiClientError
+                                        ? err.message
+                                        : 'Unable to open chat.',
+                                    );
+                                  }
+                                }}
+                              >
+                                Message Patient
+                              </button>
+                            </div>
                           )}
 
                           {appt.status === 'PENDING' && (

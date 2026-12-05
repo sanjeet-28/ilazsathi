@@ -81,3 +81,139 @@ export async function decideDoctorVerificationRequest(
     }),
   });
 }
+
+export interface AdminUserItemDto {
+  id: string;
+  email: string;
+  role: 'PATIENT' | 'DOCTOR' | 'ADMIN';
+  accountStatus: 'ACTIVE' | 'SUSPENDED';
+  emailVerifiedAt: string | null;
+  createdAt: string;
+  fullName: string;
+  phone: string | null;
+  patientProfileId: string | null;
+  doctorProfileId: string | null;
+  doctorVerificationStatus: VerificationStatus | null;
+  location: string | null;
+}
+
+export interface AdminAppointmentItemDto {
+  id: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: string;
+  patientNote: string | null;
+  cancellationReason: string | null;
+  createdAt: string;
+  patient: { id: string; fullName: string; email: string };
+  doctor: { id: string; fullName: string; email: string; area: string; city: string };
+}
+
+export interface AdminConversationItemDto {
+  id: string;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+  blockedByRole: string | null;
+  blockedAt: string | null;
+  reportedByRole: string | null;
+  reportReason: string | null;
+  reportedAt: string | null;
+  createdAt: string;
+  messageCount: number;
+  patient: { id: string; fullName: string; email: string };
+  doctor: { id: string; fullName: string; email: string; area: string; city: string };
+}
+
+export interface AdminConversationMessageDto {
+  id: string;
+  senderRole: 'PATIENT' | 'DOCTOR' | 'ADMIN';
+  body: string;
+  createdAt: string;
+}
+
+export interface AdminPaginationDto {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export async function listAdminUsersRequest(params?: {
+  role?: string;
+  status?: string;
+  q?: string;
+  page?: number;
+}): Promise<{ users: AdminUserItemDto[]; pagination: AdminPaginationDto }> {
+  const qs = new URLSearchParams();
+  if (params?.role) qs.set('role', params.role);
+  if (params?.status) qs.set('status', params.status);
+  if (params?.q) qs.set('q', params.q);
+  if (params?.page) qs.set('page', String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiFetch<{
+    success: boolean;
+    data: { users: AdminUserItemDto[]; pagination: AdminPaginationDto };
+  }>(`/admin/users${suffix}`);
+  return res.data;
+}
+
+export async function listAdminAppointmentsRequest(params?: {
+  status?: string;
+  q?: string;
+  page?: number;
+}): Promise<{ appointments: AdminAppointmentItemDto[]; pagination: AdminPaginationDto }> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.q) qs.set('q', params.q);
+  if (params?.page) qs.set('page', String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiFetch<{
+    success: boolean;
+    data: { appointments: AdminAppointmentItemDto[]; pagination: AdminPaginationDto };
+  }>(`/admin/appointments${suffix}`);
+  return res.data;
+}
+
+export async function listAdminConversationsRequest(params?: {
+  q?: string;
+  doctorId?: string;
+  patientId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+}): Promise<{ conversations: AdminConversationItemDto[]; pagination: AdminPaginationDto }> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set('q', params.q);
+  if (params?.doctorId) qs.set('doctorId', params.doctorId);
+  if (params?.patientId) qs.set('patientId', params.patientId);
+  if (params?.dateFrom) qs.set('dateFrom', params.dateFrom);
+  if (params?.dateTo) qs.set('dateTo', params.dateTo);
+  if (params?.page) qs.set('page', String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await apiFetch<{
+    success: boolean;
+    data: { conversations: AdminConversationItemDto[]; pagination: AdminPaginationDto };
+  }>(`/admin/conversations${suffix}`);
+  return res.data;
+}
+
+export async function inspectAdminConversationMessagesRequest(
+  conversationId: string,
+  page = 1,
+): Promise<{
+  conversation: Omit<AdminConversationItemDto, 'messageCount'> & { blockedReason: string | null };
+  messages: AdminConversationMessageDto[];
+  pagination: AdminPaginationDto;
+}> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: {
+      conversation: Omit<AdminConversationItemDto, 'messageCount'> & {
+        blockedReason: string | null;
+      };
+      messages: AdminConversationMessageDto[];
+      pagination: AdminPaginationDto;
+    };
+  }>(`/admin/conversations/${conversationId}/messages?page=${page}`);
+  return res.data;
+}

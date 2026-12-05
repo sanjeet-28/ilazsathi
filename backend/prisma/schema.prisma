@@ -52,6 +52,7 @@ enum AdminActionType {
   DOCTOR_SUSPENDED
   DOCTOR_REACTIVATED
   DOCUMENT_REVIEWED
+  CONVERSATION_VIEWED
   OTHER
 }
 
@@ -89,6 +90,7 @@ model User {
   authTokens          AuthToken[]
   verificationReviews DoctorVerificationReview[]
   adminActivityLogs   AdminActivityLog[]
+  sentMessages        Message[]
 
   @@index([role, accountStatus])
 }
@@ -103,9 +105,10 @@ model PatientProfile {
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appointments Appointment[]
-  reviews      DoctorReview[]
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments  Appointment[]
+  reviews       DoctorReview[]
+  conversations Conversation[]
 }
 
 model DoctorProfile {
@@ -139,6 +142,7 @@ model DoctorProfile {
   availabilities      DoctorAvailability[]
   appointments        Appointment[]
   reviews             DoctorReview[]
+  conversations       Conversation[]
 
   @@unique([registrationNumber, registrationCouncil])
   @@index([verificationStatus, city])
@@ -350,4 +354,48 @@ model PendingRegistration {
 
   @@index([expiresAt])
   @@index([consumedAt, expiresAt])
+}
+
+model Conversation {
+  id                 String    @id @default(uuid()) @db.VarChar(36)
+  patientId          String    @db.VarChar(36)
+  doctorId           String    @db.VarChar(36)
+  lastMessageAt      DateTime?
+  lastMessagePreview String?   @db.VarChar(160)
+  patientLastReadAt  DateTime?
+  doctorLastReadAt   DateTime?
+  blockedByRole      UserRole?
+  blockedReason      String?   @db.VarChar(500)
+  blockedAt          DateTime?
+  reportedByRole     UserRole?
+  reportReason       String?   @db.VarChar(500)
+  reportedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  patient  PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor   DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@unique([patientId, doctorId])
+  @@index([patientId, lastMessageAt])
+  @@index([doctorId, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+model Message {
+  id              String   @id @default(uuid()) @db.VarChar(36)
+  conversationId  String   @db.VarChar(36)
+  senderUserId    String   @db.VarChar(36)
+  senderRole      UserRole
+  body            String   @db.Text
+  clientMessageId String?  @db.VarChar(64)
+  createdAt       DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
+
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt])
+  @@index([senderUserId, createdAt])
 }

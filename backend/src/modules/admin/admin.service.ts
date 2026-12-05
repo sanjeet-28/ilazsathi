@@ -5,7 +5,14 @@ import {
   sanitizeOriginalFilename,
 } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
-import type { AdminDecisionInput } from './admin.validators.js';
+import type {
+  AdminAppointmentsQuery,
+  AdminConversationMessagesQuery,
+  AdminConversationsQuery,
+  AdminDecisionInput,
+  AdminUsersQuery,
+} from './admin.validators.js';
+import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
 
 function mapDecisionToAdminAction(decision: 'APPROVED' | 'REJECTED' | 'SUSPENDED'): AdminActionType {
   switch (decision) {
@@ -223,5 +230,402 @@ export class AdminVerificationService {
 
       return { doctor: updatedDoctor, review };
     });
+  }
+
+  async listUsers(query: AdminUsersQuery) {
+    const skip = (query.page - 1) * query.limit;
+    const search = query.q?.trim();
+
+    const where = {
+      ...(query.role ? { role: query.role } : {}),
+      ...(query.status ? { accountStatus: query.status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { email: { contains: search } },
+              { patientProfile: { fullName: { contains: search } } },
+              { doctorProfile: { fullName: { contains: search } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, users] = await Promise.all([
+      this.db.user.count({ where }),
+      this.db.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: query.limit,
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          accountStatus: true,
+          emailVerifiedAt: true,
+          createdAt: true,
+          patientProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              phone: true,
+            },
+          },
+          doctorProfile: {
+            select: {
+              id: true,
+              fullName: true,
+              verificationStatus: true,
+              city: true,
+              area: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      users: users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        role: u.role,
+        accountStatus: u.accountStatus,
+        emailVerifiedAt: u.emailVerifiedAt,
+        createdAt: u.createdAt,
+        fullName: u.doctorProfile?.fullName ?? u.patientProfile?.fullName ?? 'Platform Administrator',
+        phone: u.patientProfile?.phone ?? null,
+        patientProfileId: u.patientProfile?.id ?? null,
+        doctorProfileId: u.doctorProfile?.id ?? null,
+        doctorVerificationStatus: u.doctorProfile?.verificationStatus ?? null,
+        location: u.doctorProfile ? `${u.doctorProfile.area}, ${u.doctorProfile.city}` : null,
+      })),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async listAppointments(query: AdminAppointmentsQuery) {
+    const skip = (query.page - 1) * query.limit;
+    const search = query.q?.trim();
+
+    const where = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { patient: { fullName: { contains: search } } },
+              { patient: { user: { email: { contains: search } } } },
+              { doctor: { fullName: { contains: search } } },
+              { doctor: { user: { email: { contains: search } } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, appointments] = await Promise.all([
+      this.db.appointment.count({ where }),
+      this.db.appointment.findMany({
+        where,
+        orderBy: { scheduledStart: 'desc' },
+        skip,
+        take: query.limit,
+        select: {
+          id: true,
+          scheduledStart: true,
+          scheduledEnd: true,
+          status: true,
+          patientNote: true,
+          cancellationReason: true,
+          createdAt: true,
+          patient: {
+            select: {
+              id: true,
+              fullName: true,
+              user: { select: { email: true } },
+            },
+          },
+          doctor: {
+            select: {
+              id: true,
+              fullName: true,
+              area: true,
+              city: true,
+              user: { select: { email: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      appointments: appointments.map((a) => ({
+        id: a.id,
+        scheduledStart: a.scheduledStart,
+        scheduledEnd: a.scheduledEnd,
+        status: a.status,
+        patientNote: a.patientNote,
+        cancellationReason: a.cancellationReason,
+        createdAt: a.createdAt,
+        patient: {
+          id: a.patient.id,
+          fullName: a.patient.fullName,
+          email: a.patient.user.email,
+        },
+        doctor: {
+          id: a.doctor.id,
+          fullName: a.doctor.fullName,
+          email: a.doctor.user.email,
+          area: a.doctor.area,
+          city: a.doctor.city,
+        },
+      })),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async listConversationsForModeration(query: AdminConversationsQuery) {
+    try {
+      const skip = (query.page - 1) * query.limit;
+      const search = query.q?.trim();
+
+      const dateFilter: { gte?: Date; lte?: Date } = {};
+      if (query.dateFrom) {
+        dateFilter.gte = new Date(`${query.dateFrom}T00:00:00.000+05:30`);
+      }
+      if (query.dateTo) {
+        dateFilter.lte = new Date(`${query.dateTo}T23:59:59.999+05:30`);
+      }
+
+      const where = {
+        ...(query.doctorId ? { doctorId: query.doctorId } : {}),
+        ...(query.patientId ? { patientId: query.patientId } : {}),
+        ...(query.dateFrom || query.dateTo
+          ? {
+              OR: [
+                { lastMessageAt: dateFilter },
+                { createdAt: dateFilter },
+              ],
+            }
+          : {}),
+        ...(search
+          ? {
+              OR: [
+                { patient: { fullName: { contains: search } } },
+                { patient: { user: { email: { contains: search } } } },
+                { doctor: { fullName: { contains: search } } },
+                { doctor: { user: { email: { contains: search } } } },
+              ],
+            }
+          : {}),
+      };
+
+      const [total, conversations] = await Promise.all([
+        this.db.conversation.count({ where }),
+        this.db.conversation.findMany({
+          where,
+          orderBy: [{ lastMessageAt: 'desc' }, { updatedAt: 'desc' }],
+          skip,
+          take: query.limit,
+          select: {
+            id: true,
+            lastMessageAt: true,
+            lastMessagePreview: true,
+            blockedByRole: true,
+            blockedAt: true,
+            reportedByRole: true,
+            reportReason: true,
+            reportedAt: true,
+            createdAt: true,
+            patient: {
+              select: {
+                id: true,
+                fullName: true,
+                user: { select: { email: true } },
+              },
+            },
+            doctor: {
+              select: {
+                id: true,
+                fullName: true,
+                area: true,
+                city: true,
+                user: { select: { email: true } },
+              },
+            },
+            _count: {
+              select: { messages: true },
+            },
+          },
+        }),
+      ]);
+
+      return {
+        conversations: conversations.map((c) => ({
+          id: c.id,
+          lastMessageAt: c.lastMessageAt,
+          lastMessagePreview: c.lastMessagePreview,
+          blockedByRole: c.blockedByRole,
+          blockedAt: c.blockedAt,
+          reportedByRole: c.reportedByRole,
+          reportReason: c.reportReason,
+          reportedAt: c.reportedAt,
+          createdAt: c.createdAt,
+          messageCount: c._count.messages,
+          patient: {
+            id: c.patient.id,
+            fullName: c.patient.fullName,
+            email: c.patient.user.email,
+          },
+          doctor: {
+            id: c.doctor.id,
+            fullName: c.doctor.fullName,
+            email: c.doctor.user.email,
+            area: c.doctor.area,
+            city: c.doctor.city,
+          },
+        })),
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      };
+    } catch (err) {
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Messaging database migration is pending for this feature.',
+          'DATABASE_MIGRATION_PENDING',
+        );
+      }
+      throw err;
+    }
+  }
+
+  async inspectConversationMessages(
+    adminUserId: string,
+    conversationId: string,
+    query: AdminConversationMessagesQuery,
+  ) {
+    try {
+      const conversation = await this.db.conversation.findUnique({
+        where: { id: conversationId },
+        select: {
+          id: true,
+          lastMessageAt: true,
+          blockedByRole: true,
+          blockedReason: true,
+          blockedAt: true,
+          reportedByRole: true,
+          reportReason: true,
+          reportedAt: true,
+          createdAt: true,
+          patient: {
+            select: {
+              id: true,
+              fullName: true,
+              user: { select: { email: true } },
+            },
+          },
+          doctor: {
+            select: {
+              id: true,
+              fullName: true,
+              area: true,
+              city: true,
+              user: { select: { email: true } },
+            },
+          },
+        },
+      });
+
+      if (!conversation) {
+        throw new AppError(404, 'Conversation not found', 'CONVERSATION_NOT_FOUND');
+      }
+
+      const skip = (query.page - 1) * query.limit;
+      const [total, messages] = await Promise.all([
+        this.db.message.count({ where: { conversationId } }),
+        this.db.message.findMany({
+          where: { conversationId },
+          orderBy: { createdAt: 'asc' },
+          skip,
+          take: query.limit,
+          select: {
+            id: true,
+            senderRole: true,
+            body: true,
+            createdAt: true,
+          },
+        }),
+      ]);
+
+      await this.db.adminActivityLog.create({
+        data: {
+          adminUserId,
+          action: 'CONVERSATION_VIEWED',
+          targetEntity: 'Conversation',
+          targetId: conversationId,
+          summary: `Admin inspected conversation ${conversationId} in read-only moderation mode`,
+          metadata: {
+            page: query.page,
+            limit: query.limit,
+            messageCountReturned: messages.length,
+          },
+        },
+      });
+
+      return {
+        conversation: {
+          id: conversation.id,
+          lastMessageAt: conversation.lastMessageAt,
+          blockedByRole: conversation.blockedByRole,
+          blockedReason: conversation.blockedReason,
+          blockedAt: conversation.blockedAt,
+          reportedByRole: conversation.reportedByRole,
+          reportReason: conversation.reportReason,
+          reportedAt: conversation.reportedAt,
+          createdAt: conversation.createdAt,
+          patient: {
+            id: conversation.patient.id,
+            fullName: conversation.patient.fullName,
+            email: conversation.patient.user.email,
+          },
+          doctor: {
+            id: conversation.doctor.id,
+            fullName: conversation.doctor.fullName,
+            email: conversation.doctor.user.email,
+            area: conversation.doctor.area,
+            city: conversation.doctor.city,
+          },
+        },
+        messages,
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      };
+    } catch (err) {
+      if (isPrismaMissingSchemaError(err)) {
+        throw new AppError(
+          503,
+          'Messaging database migration is pending for this feature.',
+          'DATABASE_MIGRATION_PENDING',
+        );
+      }
+      throw err;
+    }
   }
 }

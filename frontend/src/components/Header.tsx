@@ -2,14 +2,39 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import logo from '../assets/ilazsathi_logo.png';
 import { useAuth } from '../context/AuthContext';
+import { getUnreadMessagesCountRequest } from '../services/messagesService';
 import { getDashboardPathForRole } from '../types/auth';
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const appointmentsPath = user ? getDashboardPathForRole(user.role) : '/login';
+
+  useEffect(() => {
+    if (!user || (user.role !== 'PATIENT' && user.role !== 'DOCTOR')) {
+      setUnreadCount(0);
+      return;
+    }
+    let active = true;
+    const fetchUnread = () => {
+      getUnreadMessagesCountRequest()
+        .then((count) => {
+          if (active) setUnreadCount(count);
+        })
+        .catch(() => {
+          // ignore if unconfigured or pending migration
+        });
+    };
+    fetchUnread();
+    const timer = setInterval(fetchUnread, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -123,6 +148,15 @@ export function Header() {
           <div className="header-actions">
             {user ? (
               <>
+                {(user.role === 'PATIENT' || user.role === 'DOCTOR') && (
+                  <Link
+                    to="/messages"
+                    className="btn btn-header-ghost"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Messages{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </Link>
+                )}
                 <Link
                   to={getDashboardPathForRole(user.role)}
                   className="btn btn-header-pill"

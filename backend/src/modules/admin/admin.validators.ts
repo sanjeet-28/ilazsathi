@@ -22,5 +22,39 @@ export const adminDecisionSchema = z
     }
   });
 
+export const adminUsersQuerySchema = z.object({
+  role: z.enum(['PATIENT', 'DOCTOR', 'ADMIN']).optional(),
+  status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+  q: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const adminAppointmentsQuerySchema = z.object({
+  status: z.enum(['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED']).optional(),
+  q: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const adminConversationsQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  doctorId: z.string().uuid('Invalid doctor ID').optional(),
+  patientId: z.string().uuid('Invalid patient ID').optional(),
+  dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional(),
+  dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const adminConversationMessagesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(40),
+});
+
 export type AdminDoctorsQuery = z.infer<typeof adminDoctorsQuerySchema>;
 export type AdminDecisionInput = z.infer<typeof adminDecisionSchema>;
+export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
+export type AdminAppointmentsQuery = z.infer<typeof adminAppointmentsQuerySchema>;
+export type AdminConversationsQuery = z.infer<typeof adminConversationsQuerySchema>;
+export type AdminConversationMessagesQuery = z.infer<typeof adminConversationMessagesQuerySchema>;

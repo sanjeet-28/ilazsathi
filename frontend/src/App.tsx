@@ -8,6 +8,7 @@ import { DoctorsSearchPage } from './pages/DoctorsSearchPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MessagesPage } from './pages/MessagesPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { RegisterDoctorPage } from './pages/RegisterDoctorPage';
 import { RegisterPatientPage } from './pages/RegisterPatientPage';
@@ -68,6 +69,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['PATIENT']}>
                 <PatientDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/messages"
+            element={
+              <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
+                <MessagesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/messages/:conversationId"
+            element={
+              <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
+                <MessagesPage />
               </ProtectedRoute>
             }
           />

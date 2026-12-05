@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
+import { DoctorProfileCard } from '../components/DoctorProfileCard';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { HealthcareImage } from '../components/HealthcareImage';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
-import { RatingSummaryBadge } from '../components/StarRatingInput';
-import { VerifiedBadge } from '../components/VerifiedBadge';
 import { getHealthcareImageByCategory } from '../lib/healthcareImages';
 import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import {
-  getPublicDoctorPhotoUrl,
   searchPublicDoctorsRequest,
   type PublicDoctorListItemDto,
 } from '../services/doctorService';
@@ -26,48 +24,6 @@ import {
 } from '../services/locationService';
 import type { SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
-
-function getInitials(name: string): string {
-  const parts = name
-    .replace(/^Dr\.?\s+/i, '')
-    .trim()
-    .split(/\s+/);
-  if (parts.length === 0 || !parts[0]) return 'DR';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function DoctorAvatar({
-  doctorId,
-  fullName,
-  hasProfilePhoto,
-}: {
-  doctorId: string;
-  fullName: string;
-  hasProfilePhoto: boolean;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (hasProfilePhoto && !imgFailed) {
-    return (
-      <div className="doctor-avatar">
-        <img
-          src={getPublicDoctorPhotoUrl(doctorId)}
-          alt={`${fullName} profile photo`}
-          className="doctor-avatar-img"
-          loading="lazy"
-          onError={() => setImgFailed(true)}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="doctor-avatar" aria-hidden="true">
-      {getInitials(fullName)}
-    </div>
-  );
-}
 
 export function DoctorsSearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -534,62 +490,7 @@ export function DoctorsSearchPage() {
 
                   <div className="doctor-listing-stack">
                     {doctors.map((doc) => (
-                      <article key={doc.id} className="doctor-listing-card">
-                        <div className="doctor-listing-main">
-                          <DoctorAvatar
-                            doctorId={doc.id}
-                            fullName={doc.fullName}
-                            hasProfilePhoto={doc.hasProfilePhoto}
-                          />
-
-                          <div className="doctor-listing-info">
-                            <div className="doctor-name-row">
-                              <h2>{doc.fullName}</h2>
-                              <VerifiedBadge isVerified={doc.isVerified} />
-                              {doc.distanceKm !== undefined && (
-                                <span className="distance-pill">
-                                  {doc.distanceKm.toFixed(1)} km away
-                                </span>
-                              )}
-                            </div>
-                            <p className="doctor-qual">{doc.qualification}</p>
-                            <p className="doc-sub">
-                              {doc.area}, {doc.city} - {doc.pinCode} · {doc.experienceYears} yrs
-                              experience
-                            </p>
-                            <div className="doctor-rating-row">
-                              <RatingSummaryBadge
-                                averageRating={doc.ratingSummary.averageRating}
-                                reviewCount={doc.ratingSummary.reviewCount}
-                              />
-                            </div>
-                            <div className="spec-tag-row">
-                              {doc.specializations.map((s) => (
-                                <span key={s.specialization.id} className="spec-tag">
-                                  {s.specialization.name}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="doctor-listing-actions">
-                          <div className="doctor-fee-box">
-                            <span className="doctor-fee-label">Consultation Fee</span>
-                            <strong>
-                              {doc.consultationFee !== null
-                                ? `INR ${doc.consultationFee}`
-                                : 'Consult clinic'}
-                            </strong>
-                          </div>
-                          <Link
-                            to={`/doctors/${doc.id}`}
-                            className="btn btn-primary btn-pill btn-sm"
-                          >
-                            Book Appointment
-                          </Link>
-                        </div>
-                      </article>
+                      <DoctorProfileCard key={doc.id} doctor={doc} />
                     ))}
                   </div>
 

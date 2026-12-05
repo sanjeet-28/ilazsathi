@@ -78,7 +78,10 @@ export function Footer() {
 
       <div className="footer-bottom">
         <div className="container footer-bottom-inner">
-          <span>Affordable Healthcare for All.</span>
+          <span>
+            Privacy: Messages are accessible to authorized ilajsathi.com administrators for safety,
+            moderation and dispute resolution.
+          </span>
           <span>&copy; {currentYear} ilajsathi.com. All Rights Reserved.</span>
         </div>
       </div>
