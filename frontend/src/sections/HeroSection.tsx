@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import banner from '../assets/ilazsathi_banner.png';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
+import { DEFAULT_SPECIALIZATIONS } from '../lib/specializations';
+import { fetchSpecializationsRequest } from '../services/authService';
+import type { SpecializationDto } from '../types/auth';
 import {
   LocationDetectionError,
   OSM_ATTRIBUTION,
@@ -19,7 +22,8 @@ export interface HeroSectionProps {
 
 export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   const navigate = useNavigate();
-  const [query, setQuery] = useState('');
+  const [specializations, setSpecializations] = useState<SpecializationDto[]>(DEFAULT_SPECIALIZATIONS);
+  const [selectedSpecialization, setSelectedSpecialization] = useState('');
   const [locationInput, setLocationInput] = useState('');
   const [selectedLocation, setSelectedLocation] = useState<NormalizedLocation | null>(null);
   const [radiusKm, setRadiusKm] = useState<SearchRadiusKm>(10);
@@ -34,10 +38,26 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
   );
   const [locationSource, setLocationSource] = useState<'gps' | 'autocomplete' | 'ip' | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetchSpecializationsRequest()
+      .then((items) => {
+        if (active && items.length > 0) {
+          setSpecializations(items);
+        }
+      })
+      .catch(() => {
+        // Keep default specialization list if backend is offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function navigateToDoctors(locOverride?: NormalizedLocation | null) {
     const activeLoc = locOverride !== undefined ? locOverride : selectedLocation;
     const params = new URLSearchParams();
-    if (query.trim()) params.set('q', query.trim());
+    if (selectedSpecialization) params.set('specialization', selectedSpecialization);
 
     if (activeLoc) {
       const qs = params.toString();
@@ -164,13 +184,18 @@ export function HeroSection({ onDoctorJoin }: HeroSectionProps) {
                   <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
                   <path d="M20 20L16.5 16.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                 </svg>
-                <input
-                  type="text"
-                  aria-label="Search by doctor name"
-                  placeholder="Search by Doctor name..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+                <select
+                  aria-label="Search by specialization"
+                  value={selectedSpecialization}
+                  onChange={(e) => setSelectedSpecialization(e.target.value)}
+                >
+                  <option value="">Search by Specialization...</option>
+                  {specializations.map((spec) => (
+                    <option key={spec.id} value={spec.slug}>
+                      {spec.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="hero-search-divider" aria-hidden="true" />

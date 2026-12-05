@@ -343,7 +343,8 @@ main {
   flex-shrink: 0;
 }
 
-.hero-search-field input {
+.hero-search-field input,
+.hero-search-field select {
   width: 100%;
   border: none;
   background: transparent;
@@ -351,6 +352,10 @@ main {
   font-size: 0.9375rem;
   color: var(--color-text);
   outline: none;
+}
+
+.hero-search-field select {
+  cursor: pointer;
 }
 
 .hero-search-divider {
