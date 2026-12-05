@@ -3014,6 +3014,20 @@ main {
   flex: 1 1 auto;
 }
 
+.doctor-showcase-top--clickable {
+  cursor: pointer;
+}
+
+.doctor-showcase-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.doctor-showcase-link:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 .doctor-showcase-photo-wrap {
   flex: 0 0 124px;
   width: 124px;

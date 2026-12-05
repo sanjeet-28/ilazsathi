@@ -205,4 +205,86 @@ export class ReviewsService {
       ...formatRatingSummary(aggregate._avg.rating, aggregate._count._all),
     };
   }
+
+  async listPublicDoctorReviews(
+    doctorId: string,
+    query: DoctorReviewsQuery = { page: 1, limit: 10 },
+  ) {
+    const doctor = await this.db.doctorProfile.findFirst({
+      where: {
+        id: doctorId,
+        verificationStatus: 'APPROVED',
+        user: { accountStatus: 'ACTIVE' },
+      },
+      select: { id: true },
+    });
+
+    if (!doctor) {
+      throw new AppError(404, 'Approved doctor not found', 'DOCTOR_NOT_FOUND');
+    }
+
+    const skip = (query.page - 1) * query.limit;
+
+    try {
+      const [aggregate, reviews] = await Promise.all([
+        this.db.doctorReview.aggregate({
+          where: { doctorId: doctor.id },
+          _avg: { rating: true },
+          _count: { _all: true },
+        }),
+        this.db.doctorReview.findMany({
+          where: { doctorId: doctor.id },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: query.limit,
+          select: {
+            id: true,
+            rating: true,
+            feedback: true,
+            createdAt: true,
+            patient: {
+              select: {
+                fullName: true,
+              },
+            },
+          },
+        }),
+      ]);
+
+      const total = aggregate._count._all;
+
+      return {
+        doctorId: doctor.id,
+        summary: formatRatingSummary(aggregate._avg.rating, total),
+        items: reviews.map((item) => ({
+          id: item.id,
+          rating: item.rating,
+          feedback: item.feedback,
+          patientName: item.patient.fullName,
+          createdAt: item.createdAt,
+        })),
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      };
+    } catch (err) {
+      if (!isPrismaMissingSchemaError(err)) {
+        throw err;
+      }
+      return {
+        doctorId: doctor.id,
+        summary: { averageRating: null, reviewCount: 0 },
+        items: [],
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total: 0,
+          totalPages: 1,
+        },
+      };
+    }
+  }
 }

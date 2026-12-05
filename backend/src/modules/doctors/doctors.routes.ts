@@ -63,6 +63,7 @@ export function createDoctorsRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Ro
   router.get('/:id/photo', controller.getPublicPhoto);
   router.get('/:id/clinic-photos/:photoId', controller.getPublicClinicPhoto);
   router.get('/:id/rating-summary', controller.getPublicRatingSummary);
+  router.get('/:id/reviews', controller.getPublicReviews);
   router.get('/:id/slots', controller.getPublicSlots);
 
   return router;

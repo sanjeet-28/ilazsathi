@@ -309,6 +309,33 @@ export async function updateMyAvailabilityRequest(
   return res.data.windows;
 }
 
+export interface PublicDoctorReviewItemDto {
+  id: string;
+  rating: number;
+  feedback: string | null;
+  patientName: string;
+  createdAt: string;
+}
+
+export interface PublicDoctorReviewsResponseDto {
+  doctorId: string;
+  summary: RatingSummaryDto;
+  items: PublicDoctorReviewItemDto[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export async function fetchPublicDoctorReviewsRequest(
+  doctorId: string,
+  page = 1,
+  limit = 10,
+): Promise<PublicDoctorReviewsResponseDto> {
+  const res = await apiFetch<{ success: boolean; data: PublicDoctorReviewsResponseDto }>(
+    `/doctors/${encodeURIComponent(doctorId)}/reviews?page=${page}&limit=${limit}`,
+    { skipAuth: true, skipRetry: true },
+  );
+  return res.data;
+}
+
 export interface DoctorPrivateFeedbackItemDto {
   id: string;
   rating: number;

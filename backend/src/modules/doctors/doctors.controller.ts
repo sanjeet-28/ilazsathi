@@ -7,6 +7,7 @@ import {
   resolveSafeProfilePhotoPath,
 } from '../../utils/profilePhotoStorage.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
+import { doctorReviewsQuerySchema } from '../reviews/reviews.validators.js';
 import type { DoctorsService } from './doctors.service.js';
 import {
   doctorSlotsQuerySchema,
@@ -84,6 +85,29 @@ export class DoctorsController {
       res.status(200).json({
         success: true,
         data: { ratingSummary: summary },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicReviews = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const parsed = doctorReviewsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid pagination parameters', 'VALIDATION_ERROR', {
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const doctorId = String(req.params.id || '');
+      const data = await this.reviewsService.listPublicDoctorReviews(doctorId, parsed.data);
+      res.status(200).json({
+        success: true,
+        data,
       });
     } catch (err) {
       next(err);

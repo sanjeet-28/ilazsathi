@@ -10,11 +10,13 @@ import {
   type AppointmentDto,
 } from '../services/appointmentService';
 import {
+  fetchPublicDoctorReviewsRequest,
   getPublicClinicPhotoUrl,
   getPublicDoctorByIdRequest,
   getPublicDoctorSlotsRequest,
   type DoctorSlotDto,
   type PublicDoctorDetailDto,
+  type PublicDoctorReviewsResponseDto,
 } from '../services/doctorService';
 import { getTodayIstDateInput, WEEKDAY_NAMES } from '../utils/dateTime';
 
@@ -37,6 +39,10 @@ export function DoctorProfilePage() {
   const [bookingMessage, setBookingMessage] = useState('');
   const [bookedAppointment, setBookedAppointment] = useState<AppointmentDto | null>(null);
   const [bookingError, setBookingError] = useState('');
+
+  const [reviewsData, setReviewsData] = useState<PublicDoctorReviewsResponseDto | null>(null);
+  const [reviewsPage, setReviewsPage] = useState(1);
+  const [loadingReviews, setLoadingReviews] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -80,6 +86,25 @@ export function DoctorProfilePage() {
       active = false;
     };
   }, [id, doctor, selectedDate]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setLoadingReviews(true);
+    fetchPublicDoctorReviewsRequest(id, reviewsPage, 10)
+      .then((res) => {
+        if (active) setReviewsData(res);
+      })
+      .catch(() => {
+        if (active) setReviewsData(null);
+      })
+      .finally(() => {
+        if (active) setLoadingReviews(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, reviewsPage]);
 
   async function handleBook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -194,6 +219,70 @@ export function DoctorProfilePage() {
                           </li>
                         ))}
                       </ul>
+                    )}
+                  </div>
+                  <div className="doc-list-wrap">
+                    <h3>Patient Reviews &amp; Feedback</h3>
+                    {loadingReviews ? (
+                      <p className="field-hint">Loading reviews...</p>
+                    ) : !reviewsData || reviewsData.items.length === 0 ? (
+                      <p className="field-hint">No patient reviews yet.</p>
+                    ) : (
+                      <>
+                        <p className="doc-sub" style={{ marginBottom: '10px' }}>
+                          <strong>
+                            &#9733; {reviewsData.summary.averageRating?.toFixed(1) ?? '—'}
+                          </strong>{' '}
+                          ({reviewsData.summary.reviewCount}{' '}
+                          {reviewsData.summary.reviewCount === 1 ? 'review' : 'reviews'})
+                        </p>
+                        <ul className="review-list">
+                          {reviewsData.items.map((rev) => (
+                            <li key={rev.id} className="review-item">
+                              <div className="review-meta">
+                                <strong>
+                                  {rev.patientName} · &#9733; {rev.rating}/5
+                                </strong>
+                                <span>
+                                  {new Intl.DateTimeFormat('en-IN', {
+                                    timeZone: 'Asia/Kolkata',
+                                    dateStyle: 'medium',
+                                  }).format(new Date(rev.createdAt))}
+                                </span>
+                              </div>
+                              <p>
+                                {rev.feedback || (
+                                  <span className="field-hint">No written feedback provided.</span>
+                                )}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                        {reviewsData.pagination.totalPages > 1 && (
+                          <div className="pagination-bar">
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={reviewsPage <= 1}
+                              onClick={() => setReviewsPage((p) => Math.max(1, p - 1))}
+                            >
+                              Previous
+                            </button>
+                            <span>
+                              Page {reviewsData.pagination.page} of{' '}
+                              {reviewsData.pagination.totalPages}
+                            </span>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              disabled={reviewsPage >= reviewsData.pagination.totalPages}
+                              onClick={() => setReviewsPage((p) => p + 1)}
+                            >
+                              Next
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </section>

@@ -85,10 +85,23 @@ export function DoctorProfileCard({
     }
   }
 
+  function handleUpperCardClick(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement;
+    if (target.closest('a, button')) return;
+    navigate(`/doctors/${doctor.id}`);
+  }
+
   return (
     <article className="doctor-showcase-card">
-      <div className="doctor-showcase-top">
-        <div className="doctor-showcase-photo-wrap">
+      <div
+        className="doctor-showcase-top doctor-showcase-top--clickable"
+        onClick={handleUpperCardClick}
+      >
+        <Link
+          to={`/doctors/${doctor.id}`}
+          className="doctor-showcase-photo-wrap"
+          aria-label={`View ${doctor.fullName} profile`}
+        >
           {showPhoto ? (
             <img
               src={getPublicDoctorPhotoUrl(doctor.id)}
@@ -105,11 +118,15 @@ export function DoctorProfileCard({
               <span className="doctor-showcase-initials">{getInitials(doctor.fullName)}</span>
             </div>
           )}
-        </div>
+        </Link>
 
         <div className="doctor-showcase-details">
           <div className="doctor-showcase-name-row">
-            <HeadingTag className="doctor-showcase-name">{doctor.fullName}</HeadingTag>
+            <HeadingTag className="doctor-showcase-name">
+              <Link to={`/doctors/${doctor.id}`} className="doctor-showcase-link">
+                {doctor.fullName}
+              </Link>
+            </HeadingTag>
             <VerifiedBadge isVerified={doctor.isVerified} />
           </div>
 
