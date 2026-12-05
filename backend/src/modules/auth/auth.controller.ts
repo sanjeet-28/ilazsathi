@@ -22,21 +22,21 @@ import {
 
 export const REFRESH_COOKIE_NAME = 'ilajsathi_refresh_token';
 
-function getRefreshCookieOptions(isProduction: boolean, ttlDays: number): CookieOptions {
+function getRefreshCookieOptions(isSecure: boolean, ttlDays: number): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isSecure,
     path: '/api/v1/auth',
     maxAge: ttlDays * 24 * 60 * 60 * 1000,
   };
 }
 
-function getClearCookieOptions(isProduction: boolean): CookieOptions {
+function getClearCookieOptions(isSecure: boolean): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isSecure,
     path: '/api/v1/auth',
   };
 }
@@ -166,7 +166,7 @@ export class AuthController {
       res.cookie(
         REFRESH_COOKIE_NAME,
         result.refreshToken,
-        getRefreshCookieOptions(this.isProduction, this.refreshTokenTtlDays),
+        getRefreshCookieOptions(this.isProduction || req.secure, this.refreshTokenTtlDays),
       );
       res.status(200).json({
         success: true,
@@ -192,7 +192,7 @@ export class AuthController {
       res.cookie(
         REFRESH_COOKIE_NAME,
         result.refreshToken,
-        getRefreshCookieOptions(this.isProduction, this.refreshTokenTtlDays),
+        getRefreshCookieOptions(this.isProduction || req.secure, this.refreshTokenTtlDays),
       );
       res.status(200).json({
         success: true,
@@ -203,7 +203,7 @@ export class AuthController {
       });
     } catch (err) {
       if (err instanceof AppError && err.statusCode < 500) {
-        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction));
+        res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction || req.secure));
       }
       next(err);
     }
@@ -213,7 +213,7 @@ export class AuthController {
     try {
       const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
       await this.authService.logout(rawToken, req.auth?.sessionId);
-      res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction));
+      res.clearCookie(REFRESH_COOKIE_NAME, getClearCookieOptions(this.isProduction || req.secure));
       res.status(200).json({
         success: true,
         message: 'Logged out successfully',

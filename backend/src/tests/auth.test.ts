@@ -489,3 +489,47 @@ test('CSRF origin middleware blocks cross-site and mismatched origins', () => {
   );
   assert.equal(okErr, undefined);
 });
+
+test('CSRF origin middleware allows HTTPS trycloudflare.com only in non-production mode', () => {
+  const devCsrf = createCsrfOriginCheck('http://localhost:5173', {
+    allowDevTunnelOrigins: true,
+  });
+
+  let tunnelOk: unknown = 'not-called';
+  devCsrf(
+    {
+      headers: {
+        origin: 'https://publisher-newer-agree-searching.trycloudflare.com',
+        'sec-fetch-site': 'same-origin',
+      },
+    } as Request,
+    {} as Response,
+    ((err?: unknown) => {
+      tunnelOk = err;
+    }) as NextFunction,
+  );
+  assert.equal(tunnelOk, undefined);
+
+  let httpTunnelBlocked: unknown;
+  devCsrf(
+    { headers: { origin: 'http://publisher-newer-agree-searching.trycloudflare.com' } } as Request,
+    {} as Response,
+    ((err?: unknown) => {
+      httpTunnelBlocked = err;
+    }) as NextFunction,
+  );
+  assert.equal((httpTunnelBlocked as AppError).statusCode, 403);
+
+  const prodCsrf = createCsrfOriginCheck('https://ilajsathi.com', {
+    allowDevTunnelOrigins: false,
+  });
+  let prodTunnelBlocked: unknown;
+  prodCsrf(
+    { headers: { origin: 'https://publisher-newer-agree-searching.trycloudflare.com' } } as Request,
+    {} as Response,
+    ((err?: unknown) => {
+      prodTunnelBlocked = err;
+    }) as NextFunction,
+  );
+  assert.equal((prodTunnelBlocked as AppError).statusCode, 403);
+});

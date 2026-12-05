@@ -10,6 +10,7 @@ import { createLocationsRouter } from './modules/locations/locations.routes.js';
 import { createMessagesRouter } from './modules/messages/messages.routes.js';
 import { createReviewsRouter } from './modules/reviews/reviews.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
+import { isAllowedFrontendOrigin } from './utils/origins.js';
 import { AppError } from './utils/errors.js';
 import { getPrismaErrorCode, isPrismaMissingSchemaError, isPrismaUniqueError } from './utils/prismaErrors.js';
 import type { JwtConfig } from './utils/tokens.js';
@@ -25,11 +26,20 @@ export interface AppConfig {
 export function createApp(config: AppConfig): express.Express {
   const app = express();
 
-  app.set('trust proxy', config.trustProxy ?? 0);
+  const isProduction = config.isProduction ?? false;
+  const effectiveTrustProxy =
+    config.trustProxy && config.trustProxy > 0 ? config.trustProxy : isProduction ? 0 : 1;
+  app.set('trust proxy', effectiveTrustProxy);
   app.use(helmet());
   app.use(
     cors({
-      origin: config.frontendUrl,
+      origin: (origin, callback) => {
+        if (!origin || isAllowedFrontendOrigin(origin, config.frontendUrl, !isProduction)) {
+          callback(null, true);
+          return;
+        }
+        callback(new AppError(403, 'Origin not allowed by CORS', 'CORS_ORIGIN_NOT_ALLOWED'));
+      },
       credentials: true,
     }),
   );

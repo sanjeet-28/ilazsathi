@@ -47,7 +47,9 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     issuer: config.jwt.issuer,
     audience: config.jwt.audience,
   });
-  const verifyCsrfOrigin = createCsrfOriginCheck(config.frontendUrl);
+  const verifyCsrfOrigin = createCsrfOriginCheck(config.frontendUrl, {
+    allowDevTunnelOrigins: !config.isProduction,
+  });
 
   router.post(
     '/registration/check',

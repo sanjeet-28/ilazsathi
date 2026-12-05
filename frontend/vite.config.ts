@@ -6,7 +6,14 @@ export default defineConfig({
 
   server: {
     allowedHosts: [
-      'anna-measured-yourself-chelsea.trycloudflare.com'
-    ]
-  }
+      'publisher-newer-agree-searching.trycloudflare.com',
+      '.trycloudflare.com',
+    ],
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5000',
+        changeOrigin: false,
+      },
+    },
+  },
 })

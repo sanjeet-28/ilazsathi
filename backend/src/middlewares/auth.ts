@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { prisma } from '../config/prisma.js';
 import type { UserRole } from '../generated/prisma/enums.js';
 import { AppError } from '../utils/errors.js';
+import { isAllowedFrontendOrigin } from '../utils/origins.js';
 import { verifyAccessToken, type JwtConfig } from '../utils/tokens.js';
 
 export function createAuthenticateMiddleware(
@@ -131,7 +132,11 @@ export function createRequireApprovedDoctor(db: typeof prisma = prisma) {
 
 export const requireApprovedDoctor = createRequireApprovedDoctor();
 
-export function createCsrfOriginCheck(allowedOrigin: string) {
+export function createCsrfOriginCheck(
+  allowedOrigin: string,
+  options: { allowDevTunnelOrigins?: boolean } = {},
+) {
+  const allowDevTunnelOrigins = options.allowDevTunnelOrigins ?? false;
   return function verifyCsrfOrigin(req: Request, _res: Response, next: NextFunction): void {
     const fetchSite = req.headers['sec-fetch-site'];
     if (fetchSite === 'cross-site') {
@@ -141,7 +146,7 @@ export function createCsrfOriginCheck(allowedOrigin: string) {
 
     const origin = req.headers.origin;
     if (origin !== undefined) {
-      if (origin !== allowedOrigin) {
+      if (!isAllowedFrontendOrigin(origin, allowedOrigin, allowDevTunnelOrigins)) {
         next(new AppError(403, 'Origin not allowed', 'CSRF_ORIGIN_MISMATCH'));
         return;
       }
@@ -152,7 +157,8 @@ export function createCsrfOriginCheck(allowedOrigin: string) {
     const referer = req.headers.referer;
     if (referer) {
       try {
-        if (new URL(referer).origin !== allowedOrigin) {
+        const refererOrigin = new URL(referer).origin;
+        if (!isAllowedFrontendOrigin(refererOrigin, allowedOrigin, allowDevTunnelOrigins)) {
           next(new AppError(403, 'Referer origin not allowed', 'CSRF_ORIGIN_MISMATCH'));
           return;
         }
