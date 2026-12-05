@@ -38,7 +38,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr1',
     email: 'dr1@g.com',
-    fullName: 'Dr. Aarav Sharma (Test)',
+    fullName: 'dr1',
     qualification: 'MBBS, MD (Cardiology)',
     registrationNumber: 'SYNTH-TEST-DL-001',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -60,7 +60,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr2',
     email: 'dr2@g.com',
-    fullName: 'Dr. Meera Nair (Test)',
+    fullName: 'dr2',
     qualification: 'MBBS, DDVL (Dermatology)',
     registrationNumber: 'SYNTH-TEST-DL-002',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -82,7 +82,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr3',
     email: 'dr3@g.com',
-    fullName: 'Dr. Rohan Verma (Test)',
+    fullName: 'dr3',
     qualification: 'BDS, MDS (Prosthodontics)',
     registrationNumber: 'SYNTH-TEST-DL-003',
     registrationCouncil: 'Delhi Dental Council (Synthetic Test)',
@@ -104,7 +104,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr4',
     email: 'dr4@g.com',
-    fullName: 'Dr. Ananya Gupta (Test)',
+    fullName: 'dr4',
     qualification: 'MBBS, MS (Obstetrics & Gynaecology)',
     registrationNumber: 'SYNTH-TEST-DL-004',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -126,7 +126,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr5',
     email: 'dr5@g.com',
-    fullName: 'Dr. Vikram Sethi (Test)',
+    fullName: 'dr5',
     qualification: 'MBBS, MS (Orthopaedics)',
     registrationNumber: 'SYNTH-TEST-DL-005',
     registrationCouncil: 'National Medical Commission (Synthetic Test)',
@@ -148,7 +148,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr6',
     email: 'dr6@g.com',
-    fullName: 'Dr. Priya Kapoor (Test)',
+    fullName: 'dr6',
     qualification: 'MBBS, MD (Paediatrics)',
     registrationNumber: 'SYNTH-TEST-DL-006',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -170,7 +170,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr7',
     email: 'dr7@g.com',
-    fullName: 'Dr. Kabir Malhotra (Test)',
+    fullName: 'dr7',
     qualification: 'MBBS, MS (Ophthalmology)',
     registrationNumber: 'SYNTH-TEST-DL-007',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -192,7 +192,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr8',
     email: 'dr8@g.com',
-    fullName: 'Dr. Neha Joshi (Test)',
+    fullName: 'dr8',
     qualification: 'MBBS, MD (Internal Medicine)',
     registrationNumber: 'SYNTH-TEST-DL-008',
     registrationCouncil: 'National Medical Commission (Synthetic Test)',
@@ -214,7 +214,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr9',
     email: 'dr9@g.com',
-    fullName: 'Dr. Siddharth Rao (Test)',
+    fullName: 'dr9',
     qualification: 'MBBS, DM (Cardiology)',
     registrationNumber: 'SYNTH-TEST-DL-009',
     registrationCouncil: 'Delhi Medical Council (Synthetic Test)',
@@ -236,7 +236,7 @@ const FIXTURE_DOCTORS: FixtureDoctorSpec[] = [
   {
     key: 'dr10',
     email: 'dr10@g.com',
-    fullName: 'Dr. Tanya Bansal (Test)',
+    fullName: 'dr10',
     qualification: 'BDS, MDS (Orthodontics)',
     registrationNumber: 'SYNTH-TEST-DL-010',
     registrationCouncil: 'Delhi Dental Council (Synthetic Test)',
