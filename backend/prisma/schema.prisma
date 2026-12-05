@@ -53,6 +53,8 @@ enum AdminActionType {
   DOCTOR_REACTIVATED
   DOCUMENT_REVIEWED
   CONVERSATION_VIEWED
+  SUPPORT_TICKET_REPLIED
+  SUPPORT_TICKET_STATUS_UPDATED
   OTHER
 }
 
@@ -74,6 +76,25 @@ enum AppointmentEmailEvent {
   APPOINTMENT_CANCELLED
 }
 
+enum SupportTicketCategory {
+  ACCOUNT_LOGIN
+  EMAIL_VERIFICATION
+  DOCTOR_VERIFICATION
+  APPOINTMENT
+  PAYMENT
+  PROFILE_DOCUMENTS
+  TECHNICAL
+  OTHER
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_USER
+  RESOLVED
+  CLOSED
+}
+
 model User {
   id              String        @id @default(uuid()) @db.VarChar(36)
   email           String        @unique @db.VarChar(255)
@@ -91,6 +112,8 @@ model User {
   verificationReviews DoctorVerificationReview[]
   adminActivityLogs   AdminActivityLog[]
   sentMessages        Message[]
+  supportTickets      SupportTicket[]
+  supportMessages     SupportMessage[]
 
   @@index([role, accountStatus])
 }
@@ -397,5 +420,46 @@ model Message {
 
   @@unique([conversationId, clientMessageId])
   @@index([conversationId, createdAt])
+  @@index([senderUserId, createdAt])
+}
+
+model SupportTicket {
+  id                 String                @id @default(uuid()) @db.VarChar(36)
+  ticketRef          String                @unique @db.VarChar(32)
+  userId             String                @db.VarChar(36)
+  userRole           UserRole
+  category           SupportTicketCategory
+  subject            String                @db.VarChar(200)
+  status             SupportTicketStatus   @default(OPEN)
+  lastMessageAt      DateTime              @default(now())
+  lastMessagePreview String?               @db.VarChar(160)
+  userLastReadAt     DateTime?
+  adminLastReadAt    DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  messages SupportMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([category, status])
+  @@index([lastMessageAt])
+}
+
+model SupportMessage {
+  id              String   @id @default(uuid()) @db.VarChar(36)
+  ticketId        String   @db.VarChar(36)
+  senderUserId    String   @db.VarChar(36)
+  senderRole      UserRole
+  body            String   @db.Text
+  clientMessageId String?  @db.VarChar(64)
+  createdAt       DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  sender User          @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
+
+  @@unique([ticketId, clientMessageId])
+  @@index([ticketId, createdAt])
   @@index([senderUserId, createdAt])
 }

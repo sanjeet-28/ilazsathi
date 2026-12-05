@@ -13,6 +13,7 @@ import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { RegisterDoctorPage } from './pages/RegisterDoctorPage';
 import { RegisterPatientPage } from './pages/RegisterPatientPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { SupportPage } from './pages/SupportPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 export function App() {
@@ -85,6 +86,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
                 <MessagesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/support"
+            element={
+              <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
+                <SupportPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/support/:ticketId"
+            element={
+              <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
+                <SupportPage />
               </ProtectedRoute>
             }
           />

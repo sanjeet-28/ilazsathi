@@ -3,11 +3,14 @@ import { authorizeRoles, createAuthenticateMiddleware } from '../../middlewares/
 import type { JwtConfig } from '../../utils/tokens.js';
 import { AdminVerificationController } from './admin.controller.js';
 import { AdminVerificationService } from './admin.service.js';
+import { SupportController } from '../support/support.controller.js';
+import { SupportService } from '../support/support.service.js';
 
 export function createAdminRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Router {
   const router = Router();
   const service = new AdminVerificationService();
   const controller = new AdminVerificationController(service);
+  const supportController = new SupportController(new SupportService());
   const authenticate = createAuthenticateMiddleware(jwtConfig);
 
   router.use(authenticate, authorizeRoles('ADMIN'));
@@ -20,6 +23,12 @@ export function createAdminRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Rout
   router.get('/appointments', controller.listAppointments);
   router.get('/conversations', controller.listConversations);
   router.get('/conversations/:id/messages', controller.inspectConversationMessages);
+  router.get('/support/tickets', supportController.listAdminTickets);
+  router.get('/support/unread-count', supportController.getAdminUnreadCount);
+  router.get('/support/tickets/:id', supportController.getAdminTicket);
+  router.post('/support/tickets/:id/reply', supportController.replyAsAdmin);
+  router.patch('/support/tickets/:id/status', supportController.updateTicketStatus);
+  router.post('/support/tickets/:id/read', supportController.markTicketReadAsAdmin);
 
   return router;
 }

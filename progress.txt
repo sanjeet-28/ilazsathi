@@ -288,6 +288,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Overview, Appointments, Messaging, Reviews & Settings (`PatientDashboardPage.tsx`)**: Added Overview profile card + 5 real-data appointment stat cards + next upcoming & recent activity, appointment status filters (`All`, `Pending`, `Confirmed`, `Upcoming`, `Completed`, `Cancelled`, `Rejected`) with 12-hour cancellation and expandable details, live conversations list, `My Reviews & Feedback` (submitted reviews + eligible completed appointments), `ChangePasswordCard`, and `Account Settings` with resend verification.
 - **Verification**: `55/55` backend tests, `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
 
+### ILAJ SATHI Support Center (Implemented; Migration Pending Approval)
+- **Database Schema & Incremental Migration (`schema.prisma`, `backend/prisma/migrations/20261207_support_center/migration.sql`)**: Added `SupportTicketCategory`, `SupportTicketStatus`, `SupportTicket`, `SupportMessage`, and `AdminActionType` (`SUPPORT_TICKET_REPLIED`, `SUPPORT_TICKET_STATUS_UPDATED`) with `onDelete: Restrict` to preserve support history, separate from patient–doctor conversations. Formatted, validated, and generated Prisma client (not yet applied to MySQL, awaiting approval).
+- **Backend Support APIs (`backend/src/modules/support/`, `app.ts`, `admin.routes.ts`)**: Added `/api/v1/support/*` (`GET /tickets`, `GET /tickets/unread-count`, `POST /tickets` rate-limited, `GET /tickets/:id`, `POST /tickets/:id/messages` rate-limited) and `/api/v1/admin/support/*` (`GET /tickets`, `GET /unread-count`, `GET /tickets/:id`, `POST /tickets/:id/reply`, `PATCH /tickets/:id/status`, `POST /tickets/:id/read`) with strict ownership checks, Zod validation, `AdminActivityLog` recording, and `isPrismaMissingSchemaError` graceful handling.
+- **Frontend Support Center & Dashboards (`SupportPage.tsx`, `supportService.ts`, `App.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx`, `AdminDashboardPage.tsx`)**: Added `/support` & `/support/:ticketId`, **Contact ILAJ SATHI Support** sidebar link with headset icon in both Patient & Doctor Dashboards, lightweight 4s polling, `Asia/Kolkata` timestamps, privacy disclosure, and Admin **Support Center** tab with unread-ticket badge, search, filters, sorting, status management, and direct reply.
+- **Verification**: `57/57` backend tests (including `support.test.ts`), `6/6` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

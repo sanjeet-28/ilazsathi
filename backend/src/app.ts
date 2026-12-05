@@ -9,6 +9,7 @@ import { createDoctorsRouter } from './modules/doctors/doctors.routes.js';
 import { createLocationsRouter } from './modules/locations/locations.routes.js';
 import { createMessagesRouter } from './modules/messages/messages.routes.js';
 import { createReviewsRouter } from './modules/reviews/reviews.routes.js';
+import { createSupportRouter } from './modules/support/support.routes.js';
 import { createSpecializationsRouter } from './modules/specializations/specializations.routes.js';
 import { isAllowedFrontendOrigin } from './utils/origins.js';
 import { AppError } from './utils/errors.js';
@@ -77,6 +78,7 @@ export function createApp(config: AppConfig): express.Express {
   app.use('/api/v1/doctors', createDoctorsRouter(jwtConfig));
   app.use('/api/v1/appointments', createAppointmentsRouter(jwtConfig));
   app.use('/api/v1/messages', createMessagesRouter(jwtConfig));
+  app.use('/api/v1/support', createSupportRouter(jwtConfig));
   app.use('/api/v1/reviews', createReviewsRouter(jwtConfig));
   app.use('/api/v1/admin', createAdminRouter(jwtConfig));
 

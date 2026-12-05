@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { Footer } from '../components/Footer';
@@ -22,9 +22,22 @@ import {
   type AdminPaginationDto,
   type AdminUserItemDto,
 } from '../services/adminService';
+import {
+  SUPPORT_CATEGORY_LABELS,
+  SUPPORT_STATUS_LABELS,
+  getAdminSupportTicketRequest,
+  getAdminSupportUnreadCountRequest,
+  listAdminSupportTicketsRequest,
+  markAdminSupportTicketReadRequest,
+  replyAdminSupportTicketRequest,
+  updateAdminSupportStatusRequest,
+  type SupportMessageDto,
+  type SupportTicketStatus,
+  type SupportTicketSummaryDto,
+} from '../services/supportService';
 import type { VerificationStatus } from '../types/auth';
 
-type AdminTab = 'doctors' | 'users' | 'appointments' | 'moderation';
+type AdminTab = 'doctors' | 'users' | 'appointments' | 'moderation' | 'support';
 
 function formatIst(iso: string | null): string {
   if (!iso) return '—';
@@ -119,6 +132,30 @@ export function AdminDashboardPage() {
   const [loadingModMessages, setLoadingModMessages] = useState(false);
   const [modMessagesError, setModMessagesError] = useState('');
 
+  // Support Center state
+  const [supportTickets, setSupportTickets] = useState<SupportTicketSummaryDto[]>([]);
+  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
+  const [supportPagination, setSupportPagination] = useState<AdminPaginationDto>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [supportSearch, setSupportSearch] = useState('');
+  const [supportStatusFilter, setSupportStatusFilter] = useState('');
+  const [supportCategoryFilter, setSupportCategoryFilter] = useState('');
+  const [supportSort, setSupportSort] = useState<'newest' | 'oldest'>('newest');
+  const [loadingSupportList, setLoadingSupportList] = useState(false);
+  const [supportListError, setSupportListError] = useState('');
+
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicketSummaryDto | null>(null);
+  const [supportMessages, setSupportMessages] = useState<SupportMessageDto[]>([]);
+  const [loadingSupportThread, setLoadingSupportThread] = useState(false);
+  const [supportThreadError, setSupportThreadError] = useState('');
+  const [supportReplyDraft, setSupportReplyDraft] = useState('');
+  const [supportReplying, setSupportReplying] = useState(false);
+  const [supportActionMsg, setSupportActionMsg] = useState('');
+
   const loadDoctors = useCallback(async (filter?: VerificationStatus) => {
     setLoadingList(true);
     setError('');
@@ -134,7 +171,115 @@ export function AdminDashboardPage() {
 
   useEffect(() => {
     void loadDoctors(statusFilter);
+    getAdminSupportUnreadCountRequest()
+      .then((count) => setSupportUnreadCount(count))
+      .catch(() => {});
   }, [statusFilter, loadDoctors]);
+
+  const loadSupportTickets = useCallback(
+    async (page = 1) => {
+      setLoadingSupportList(true);
+      setSupportListError('');
+      try {
+        const res = await listAdminSupportTicketsRequest({
+          ...(supportSearch.trim() ? { q: supportSearch.trim() } : {}),
+          ...(supportStatusFilter ? { status: supportStatusFilter } : {}),
+          ...(supportCategoryFilter ? { category: supportCategoryFilter } : {}),
+          sort: supportSort,
+          page,
+        });
+        setSupportTickets(res.tickets);
+        setSupportUnreadCount(res.unreadTicketsCount);
+        setSupportPagination(res.pagination);
+      } catch (err) {
+        setSupportListError(
+          err instanceof ApiClientError ? err.message : 'Unable to load support tickets.',
+        );
+      } finally {
+        setLoadingSupportList(false);
+      }
+    },
+    [supportSearch, supportStatusFilter, supportCategoryFilter, supportSort],
+  );
+
+  async function handleInspectSupportTicket(ticketId: string) {
+    setLoadingSupportThread(true);
+    setSupportThreadError('');
+    setSupportActionMsg('');
+    try {
+      const res = await getAdminSupportTicketRequest(ticketId, { page: 1 });
+      setSelectedTicket(res.ticket);
+      setSupportMessages(res.messages);
+      setSupportTickets((prev) => prev.map((t) => (t.id === res.ticket.id ? res.ticket : t)));
+      getAdminSupportUnreadCountRequest()
+        .then((count) => setSupportUnreadCount(count))
+        .catch(() => {});
+    } catch (err) {
+      setSupportThreadError(
+        err instanceof ApiClientError ? err.message : 'Unable to load support conversation.',
+      );
+    } finally {
+      setLoadingSupportThread(false);
+    }
+  }
+
+  async function handleAdminSupportReply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTicket || !supportReplyDraft.trim() || supportReplying) return;
+    setSupportReplying(true);
+    setSupportThreadError('');
+    setSupportActionMsg('');
+    try {
+      const msg = await replyAdminSupportTicketRequest(
+        selectedTicket.id,
+        supportReplyDraft.trim(),
+      );
+      setSupportReplyDraft('');
+      setSupportMessages((prev) => [...prev, msg]);
+      setSupportActionMsg('Reply sent to user.');
+      await handleInspectSupportTicket(selectedTicket.id);
+      void loadSupportTickets(supportPagination.page);
+    } catch (err) {
+      setSupportThreadError(
+        err instanceof ApiClientError ? err.message : 'Unable to send reply.',
+      );
+    } finally {
+      setSupportReplying(false);
+    }
+  }
+
+  async function handleAdminSupportStatusChange(nextStatus: SupportTicketStatus) {
+    if (!selectedTicket) return;
+    setSupportThreadError('');
+    setSupportActionMsg('');
+    try {
+      const updated = await updateAdminSupportStatusRequest(selectedTicket.id, nextStatus);
+      setSelectedTicket(updated);
+      setSupportTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setSupportActionMsg(`Ticket status updated to ${SUPPORT_STATUS_LABELS[nextStatus]}.`);
+    } catch (err) {
+      setSupportThreadError(
+        err instanceof ApiClientError ? err.message : 'Unable to update status.',
+      );
+    }
+  }
+
+  async function handleAdminSupportMarkRead() {
+    if (!selectedTicket) return;
+    try {
+      await markAdminSupportTicketReadRequest(selectedTicket.id);
+      setSupportTickets((prev) =>
+        prev.map((t) => (t.id === selectedTicket.id ? { ...t, unreadCount: 0 } : t)),
+      );
+      const count = await getAdminSupportUnreadCountRequest();
+      setSupportUnreadCount(count);
+      setSupportActionMsg('Marked ticket as read.');
+    } catch (err) {
+      setSupportThreadError(
+        err instanceof ApiClientError ? err.message : 'Unable to mark as read.',
+      );
+    }
+  }
 
   const loadUsers = useCallback(
     async (page = 1) => {
@@ -231,8 +376,10 @@ export function AdminDashboardPage() {
       void loadAppointments(1);
     } else if (activeTab === 'moderation') {
       void loadConversations(1);
+    } else if (activeTab === 'support') {
+      void loadSupportTickets(1);
     }
-  }, [activeTab, loadUsers, loadAppointments, loadConversations]);
+  }, [activeTab, loadUsers, loadAppointments, loadConversations, loadSupportTickets]);
 
   async function handleInspectDoctor(doctorId: string) {
     setLoadingDetail(true);
@@ -303,6 +450,13 @@ export function AdminDashboardPage() {
                 { id: 'users', label: 'User Management' },
                 { id: 'appointments', label: 'Appointments' },
                 { id: 'moderation', label: 'Messaging Moderation' },
+                {
+                  id: 'support',
+                  label:
+                    supportUnreadCount > 0
+                      ? `Support Center (${supportUnreadCount})`
+                      : 'Support Center',
+                },
               ] as const
             ).map((tab) => (
               <button
@@ -945,6 +1099,237 @@ export function AdminDashboardPage() {
                 </div>
               </section>
             </div>
+          )}
+
+          {activeTab === 'support' && (
+            <section className="dashboard-card">
+              <div className="card-top-row">
+                <h2>
+                  Support Center ({supportPagination.total}){' '}
+                  {supportUnreadCount > 0 && (
+                    <span className="chat-unread-badge">{supportUnreadCount} unread</span>
+                  )}
+                </h2>
+              </div>
+
+              <div className="admin-filters-row">
+                <input
+                  type="search"
+                  placeholder="Search ticket ref, user name, or email..."
+                  value={supportSearch}
+                  onChange={(e) => setSupportSearch(e.target.value)}
+                />
+                <select
+                  value={supportStatusFilter}
+                  onChange={(e) => setSupportStatusFilter(e.target.value)}
+                  aria-label="Filter support by status"
+                >
+                  <option value="">All Statuses</option>
+                  {Object.entries(SUPPORT_STATUS_LABELS).map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={supportCategoryFilter}
+                  onChange={(e) => setSupportCategoryFilter(e.target.value)}
+                  aria-label="Filter support by category"
+                >
+                  <option value="">All Categories</option>
+                  {Object.entries(SUPPORT_CATEGORY_LABELS).map(([val, label]) => (
+                    <option key={val} value={val}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={supportSort}
+                  onChange={(e) => setSupportSort(e.target.value as 'newest' | 'oldest')}
+                  aria-label="Sort support tickets"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </select>
+              </div>
+
+              {supportListError && (
+                <div className="form-feedback form-feedback--error" role="alert">
+                  {supportListError}
+                </div>
+              )}
+
+              <div className="dashboard-grid admin-grid">
+                <div>
+                  {loadingSupportList ? (
+                    <p>Loading support tickets...</p>
+                  ) : supportTickets.length === 0 ? (
+                    <p className="field-hint">No support tickets found.</p>
+                  ) : (
+                    <ul className="admin-doctor-list">
+                      {supportTickets.map((t) => (
+                        <li
+                          key={t.id}
+                          className={`admin-doctor-item ${
+                            selectedTicket?.id === t.id ? 'admin-doctor-item--active' : ''
+                          }`}
+                        >
+                          <div>
+                            <div className="appt-title-row">
+                              <strong>{t.ticketRef}</strong>
+                              <span className={`status-pill status-pill--${t.status.toLowerCase()}`}>
+                                {SUPPORT_STATUS_LABELS[t.status]}
+                              </span>
+                              {t.unreadCount > 0 && (
+                                <span className="chat-unread-badge">{t.unreadCount}</span>
+                              )}
+                            </div>
+                            <div>
+                              <strong>{t.subject}</strong>
+                            </div>
+                            <div className="doc-sub">
+                              {t.requester.fullName} ({t.requester.role}) · {t.requester.email}
+                            </div>
+                            <div className="doc-sub">
+                              {SUPPORT_CATEGORY_LABELS[t.category]} · Updated:{' '}
+                              {formatIst(t.lastMessageAt)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => void handleInspectSupportTicket(t.id)}
+                          >
+                            Open
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {supportPagination.totalPages > 1 && (
+                    <div className="pagination-bar">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={supportPagination.page <= 1}
+                        onClick={() => void loadSupportTickets(supportPagination.page - 1)}
+                      >
+                        Previous
+                      </button>
+                      <span>
+                        Page {supportPagination.page} of {supportPagination.totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={supportPagination.page >= supportPagination.totalPages}
+                        onClick={() => void loadSupportTickets(supportPagination.page + 1)}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <h3>Ticket Conversation &amp; Actions</h3>
+                  {loadingSupportThread ? (
+                    <p>Loading support conversation...</p>
+                  ) : !selectedTicket ? (
+                    <p className="field-hint">
+                      Select a support ticket from the left to view messages, change status, or
+                      reply.
+                    </p>
+                  ) : (
+                    <div className="review-detail">
+                      <div className="card-top-row">
+                        <div>
+                          <strong>
+                            {selectedTicket.ticketRef} — {selectedTicket.subject}
+                          </strong>
+                          <div className="doc-sub">
+                            From: {selectedTicket.requester.fullName} ({selectedTicket.requester.role}
+                            ) · {selectedTicket.requester.email}
+                          </div>
+                        </div>
+                        <div className="action-row">
+                          <select
+                            aria-label="Update ticket status"
+                            value={selectedTicket.status}
+                            onChange={(e) =>
+                              void handleAdminSupportStatusChange(
+                                e.target.value as SupportTicketStatus,
+                              )
+                            }
+                          >
+                            {Object.entries(SUPPORT_STATUS_LABELS).map(([val, label]) => (
+                              <option key={val} value={val}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => void handleAdminSupportMarkRead()}
+                          >
+                            Mark Read
+                          </button>
+                        </div>
+                      </div>
+
+                      {supportActionMsg && (
+                        <div className="form-feedback form-feedback--info" role="status">
+                          {supportActionMsg}
+                        </div>
+                      )}
+                      {supportThreadError && (
+                        <div className="form-feedback form-feedback--error" role="alert">
+                          {supportThreadError}
+                        </div>
+                      )}
+
+                      <ul className="review-list">
+                        {supportMessages.map((m) => (
+                          <li key={m.id} className="review-item">
+                            <div className="review-meta">
+                              <strong>
+                                {m.senderName} ({m.senderRole})
+                              </strong>
+                              <span>{formatIst(m.createdAt)}</span>
+                            </div>
+                            <p>{m.body}</p>
+                          </li>
+                        ))}
+                      </ul>
+
+                      <form className="auth-form" onSubmit={handleAdminSupportReply}>
+                        <div className="field-group">
+                          <label htmlFor="admin-support-reply">Reply as ILAJ SATHI Support</label>
+                          <textarea
+                            id="admin-support-reply"
+                            rows={3}
+                            maxLength={2000}
+                            placeholder="Write your reply to the user..."
+                            value={supportReplyDraft}
+                            onChange={(e) => setSupportReplyDraft(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          disabled={supportReplying || !supportReplyDraft.trim()}
+                        >
+                          {supportReplying ? 'Sending...' : 'Send Reply'}
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
           )}
 
           <ChangePasswordCard />
