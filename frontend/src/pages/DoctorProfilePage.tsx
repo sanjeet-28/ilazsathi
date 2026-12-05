@@ -163,7 +163,7 @@ export function DoctorProfilePage() {
                     <dd>{doctor.experienceYears} years</dd>
                   </div>
                   <div>
-                    <dt>Practice Location</dt>
+                    <dt>Clinic Location</dt>
                     <dd>
                       {doctor.area}, {doctor.city} - {doctor.pinCode}
                     </dd>

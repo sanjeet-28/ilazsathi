@@ -32,7 +32,7 @@ export function PracticeLocationPicker({
       <div className="practice-location-header">
         <div>
           <label className="field-label" htmlFor={`${idPrefix}-practice-autocomplete`}>
-            Clinic / Practice Location
+            Clinic Location
           </label>
           <p className="field-hint">
             Search your clinic address, locality, city, or PIN code and select a suggestion to

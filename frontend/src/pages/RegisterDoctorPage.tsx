@@ -120,7 +120,7 @@ export function RegisterDoctorPage() {
     }
 
     if (practiceLocationText.trim().length < 2) {
-      setErrorMessage('Please enter your clinic / practice location.');
+      setErrorMessage('Please enter your clinic location.');
       return;
     }
 

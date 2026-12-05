@@ -308,7 +308,7 @@ export function VerifyEmailPage() {
                   )}
                   {(pendingSummary.details.area || pendingSummary.details.city) && (
                     <p>
-                      <strong>Practice Location:</strong>{' '}
+                      <strong>Clinic Location:</strong>{' '}
                       {[
                         pendingSummary.details.area,
                         pendingSummary.details.city,

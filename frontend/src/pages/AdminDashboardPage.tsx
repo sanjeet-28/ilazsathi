@@ -223,7 +223,7 @@ export function AdminDashboardPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt>Practice Location</dt>
+                      <dt>Clinic Location</dt>
                       <dd>
                         {selectedDoctor.area}, {selectedDoctor.city} - {selectedDoctor.pinCode}
                       </dd>
