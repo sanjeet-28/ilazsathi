@@ -368,11 +368,6 @@ main {
 .hero-banner-frame {
   width: 100%;
   max-width: 580px;
-  padding: 12px;
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
-  border-radius: 20px;
-  box-shadow: 0 14px 34px rgba(11, 124, 134, 0.08);
 }
 
 .hero-banner {
