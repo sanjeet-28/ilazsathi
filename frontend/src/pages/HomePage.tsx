@@ -5,7 +5,6 @@ import { SpecialitiesSection } from '../sections/SpecialitiesSection';
 import { PatientFamilySection } from '../sections/PatientFamilySection';
 import { HowItWorksSection } from '../sections/HowItWorksSection';
 import { AboutSection } from '../sections/AboutSection';
-import { CommunityHealthcareSection } from '../sections/CommunityHealthcareSection';
 import { HealthcareGallerySection } from '../sections/HealthcareGallerySection';
 import { ReviewsSection } from '../sections/ReviewsSection';
 
@@ -25,7 +24,6 @@ export function HomePage() {
         <SpecialitiesSection />
         <PatientFamilySection />
         <HowItWorksSection />
-        <CommunityHealthcareSection />
         <AboutSection />
         <HealthcareGallerySection />
         <ReviewsSection />
