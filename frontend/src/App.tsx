@@ -9,6 +9,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MessagesPage } from './pages/MessagesPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { PatientDashboardPage } from './pages/PatientDashboardPage';
 import { RegisterDoctorPage } from './pages/RegisterDoctorPage';
 import { RegisterPatientPage } from './pages/RegisterPatientPage';
@@ -102,6 +103,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR']}>
                 <SupportPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute allowedRoles={['PATIENT', 'DOCTOR', 'ADMIN']}>
+                <NotificationsPage />
               </ProtectedRoute>
             }
           />

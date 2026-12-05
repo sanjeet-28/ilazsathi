@@ -2,6 +2,10 @@ import { prisma } from '../../config/prisma.js';
 import type { UserRole } from '../../generated/prisma/client.js';
 import { AppError } from '../../utils/errors.js';
 import { isPrismaMissingSchemaError, isPrismaUniqueError } from '../../utils/prismaErrors.js';
+import {
+  emitAdminNotifications,
+  emitNotification,
+} from '../notifications/notifications.service.js';
 import type {
   BlockConversationInput,
   ListConversationsQuery,
@@ -569,6 +573,31 @@ export class MessagesService {
             },
           });
 
+          const recipientUserId =
+            actorProfile.role === 'PATIENT'
+              ? conversation.doctor.userId
+              : conversation.patient.userId;
+          const senderName =
+            actorProfile.role === 'PATIENT'
+              ? conversation.patient.fullName
+              : conversation.doctor.fullName;
+
+          await emitNotification(
+            {
+              recipientUserId,
+              type: 'MESSAGE_RECEIVED',
+              title:
+                actorProfile.role === 'PATIENT'
+                  ? 'New message from patient'
+                  : 'New message from doctor',
+              message: `${senderName} sent you a new message.`,
+              entityType: 'Conversation',
+              entityId: conversation.id,
+              idempotencyKey: `notif:msg:${msg.id}`,
+            },
+            tx,
+          );
+
           return msg;
         });
 
@@ -706,6 +735,18 @@ export class MessagesService {
         },
         include: CONVERSATION_INCLUDE,
       });
+
+      await emitAdminNotifications(
+        {
+          type: 'ADMIN_MESSAGE_REPORTED',
+          title: 'Conversation reported for moderation',
+          message: `A ${actorProfile.role.toLowerCase()} reported a conversation for administrator review.`,
+          entityType: 'Conversation',
+          entityId: conversation.id,
+          idempotencyKeyPrefix: `notif:conv-report:${conversation.id}:${updated.reportedAt?.getTime() ?? Date.now()}`,
+        },
+        this.db,
+      );
 
       const unread = await this.countUnreadForConversation(updated, actor);
       return formatConversationSummary(updated, unread);

@@ -298,6 +298,12 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Reusable Messages Overview Card (`OverviewMessagesCard.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx`, `App.css`)**: Added a prominent **Messages** widget on the Overview tab of both Patient and Doctor Dashboards showing live total unread count, latest 3 conversations with participant photo/initials, message preview, `Asia/Kolkata` timestamp, click-to-open `/messages/:id`, `"Open Messages"` CTA to `/messages`, and a `"Start a conversation"` empty state, while preserving the sidebar Messages option.
 - **Verification**: `6/6` frontend tests, `frontend` `tsc --noEmit`, and `vite build` passed.
 
+### Centralized Role-Based Notification System (Complete)
+- **Database Schema & Migration (`backend/prisma/schema.prisma`, `backend/prisma/migrations/20261208_in_app_notifications/migration.sql`)**: Added `Notification` model with `idempotencyKey`, `recipientUserId`, `type`, `title`, `message`, `entityType`, `entityId`, `readAt`, `createdAt`, and composite indexes. Migration SQL is created on disk and pending approval to apply to MySQL.
+- **Backend Notification Module & Emitters (`backend/src/modules/notifications/`, `backend/src/app.ts`)**: Implemented `NotificationsService` (`emitNotification`, `emitAdminNotifications`, list/unread-count/mark-read/mark-all-read/delete) with ownership checks and schema-pending fallback (`P2021`/`P2022`). Wired transactional emitters into appointments, messaging, support tickets, admin verification decisions, doctor profile/document updates, and auth/security events.
+- **Frontend Notification UI (`NotificationBell.tsx`, `NotificationsPage.tsx`, `notificationsService.ts`, `Header.tsx`, `App.tsx`, `PatientDashboardPage.tsx`, `DoctorDashboardPage.tsx`, `AdminDashboardPage.tsx`, `App.css`)**: Added header bell dropdown with 25-second polling, dedicated `/notifications` page with All/Unread/Read filters, pagination, Mark Read, Mark All as Read, Dismiss, relative + `Asia/Kolkata` timestamps, role-aware deep-link routing, and Notifications links in all three role dashboards.
+- **Verification**: `59/59` backend tests, `7/7` frontend tests, and backend & frontend `typecheck` and `build` all passed.
+
 ---
 
 ## Current Project Status

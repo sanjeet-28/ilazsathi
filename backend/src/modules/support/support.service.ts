@@ -7,6 +7,10 @@ import type {
 } from '../../generated/prisma/client.js';
 import { AppError } from '../../utils/errors.js';
 import { isPrismaMissingSchemaError, isPrismaUniqueError } from '../../utils/prismaErrors.js';
+import {
+  emitAdminNotifications,
+  emitNotification,
+} from '../notifications/notifications.service.js';
 import type {
   AdminListSupportTicketsQuery,
   AdminUpdateSupportStatusInput,
@@ -170,6 +174,18 @@ export class SupportService {
                 clientMessageId: input.clientMessageId ?? null,
               },
             });
+
+            await emitAdminNotifications(
+              {
+                type: 'ADMIN_SUPPORT_TICKET',
+                title: `New support ticket ${ticket.ticketRef}`,
+                message: `${getTicketUserDisplayName(ticket)} (${ticket.userRole}) opened a ${ticket.category} ticket: ${ticket.subject}`,
+                entityType: 'SupportTicket',
+                entityId: ticket.id,
+                idempotencyKeyPrefix: `notif:support-new:${ticket.id}`,
+              },
+              tx,
+            );
 
             return ticket;
           });
@@ -392,6 +408,18 @@ export class SupportService {
               userLastReadAt: now,
             },
           });
+
+          await emitAdminNotifications(
+            {
+              type: 'ADMIN_SUPPORT_REPLY',
+              title: `New reply on ${ticket.ticketRef}`,
+              message: `${getTicketUserDisplayName(ticket)} replied to support ticket ${ticket.ticketRef}.`,
+              entityType: 'SupportTicket',
+              entityId: ticket.id,
+              idempotencyKeyPrefix: `notif:support-user-reply:${created.id}`,
+            },
+            tx,
+          );
 
           return created;
         });
@@ -683,6 +711,19 @@ export class SupportService {
           },
         });
 
+        await emitNotification(
+          {
+            recipientUserId: ticket.userId,
+            type: 'SUPPORT_REPLY',
+            title: `Support reply on ${ticket.ticketRef}`,
+            message: `ILAJ SATHI Support replied to your ticket "${ticket.subject}".`,
+            entityType: 'SupportTicket',
+            entityId: ticket.id,
+            idempotencyKey: `notif:support-admin-reply:${created.id}`,
+          },
+          tx,
+        );
+
         return created;
       });
 
@@ -737,6 +778,19 @@ export class SupportService {
             },
           },
         });
+
+        await emitNotification(
+          {
+            recipientUserId: existing.userId,
+            type: 'SUPPORT_STATUS_UPDATED',
+            title: `Support ticket ${existing.ticketRef} updated`,
+            message: `Your support ticket status is now ${input.status}.`,
+            entityType: 'SupportTicket',
+            entityId: ticketId,
+            idempotencyKey: `notif:support-status:${ticketId}:${input.status}:${Date.now()}`,
+          },
+          tx,
+        );
 
         return saved;
       });

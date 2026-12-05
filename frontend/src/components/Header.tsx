@@ -4,6 +4,7 @@ import logo from '../assets/ilazsathi_logo.png';
 import { useAuth } from '../context/AuthContext';
 import { getUnreadMessagesCountRequest } from '../services/messagesService';
 import { getDashboardPathForRole } from '../types/auth';
+import { NotificationBell } from './NotificationBell';
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -148,6 +149,7 @@ export function Header() {
           <div className="header-actions">
             {user ? (
               <>
+                <NotificationBell />
                 {(user.role === 'PATIENT' || user.role === 'DOCTOR') && (
                   <Link
                     to="/messages"

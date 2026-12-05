@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
@@ -63,8 +63,15 @@ const STATUS_FILTERS: Array<{ label: string; value?: VerificationStatus }> = [
 export function AdminDashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('doctors');
+  const VALID_TABS = new Set<AdminTab>(['doctors', 'users', 'appointments', 'moderation', 'support']);
+  const rawTab = searchParams.get('tab') as AdminTab | null;
+  const activeTab: AdminTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'doctors';
+
+  function setActiveTab(tab: AdminTab) {
+    setSearchParams(tab === 'doctors' ? {} : { tab });
+  }
 
   const [statusFilter, setStatusFilter] = useState<VerificationStatus | undefined>('PENDING');
   const [doctors, setDoctors] = useState<AdminDoctorListItemDto[]>([]);
@@ -438,9 +445,14 @@ export function AdminDashboardPage() {
               <h1>Platform Management &amp; Oversight</h1>
               <p className="field-hint">Signed in as {user?.email}</p>
             </div>
-            <button type="button" className="btn btn-outline" onClick={handleLogout}>
-              Log Out
-            </button>
+            <div className="header-actions">
+              <Link to="/notifications" className="btn btn-outline">
+                Notifications
+              </Link>
+              <button type="button" className="btn btn-outline" onClick={handleLogout}>
+                Log Out
+              </button>
+            </div>
           </div>
 
           <div className="filter-bar admin-section-tabs" role="tablist" aria-label="Admin sections">

@@ -5,6 +5,10 @@ import { safeUnlink } from '../../utils/documentStorage.js';
 import { AppError } from '../../utils/errors.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { isPrismaMissingSchemaError, isPrismaUniqueError } from '../../utils/prismaErrors.js';
+import {
+  emitAdminNotifications,
+  emitNotification,
+} from '../notifications/notifications.service.js';
 import { resolveSafeProfilePhotoPath } from '../../utils/profilePhotoStorage.js';
 import {
   generateRefreshToken,
@@ -1005,6 +1009,18 @@ export class AuthService {
       },
     });
 
+    await emitNotification(
+      {
+        recipientUserId: userId,
+        type: 'PROFILE_UPDATED',
+        title: 'Profile updated',
+        message: 'Your patient profile information has been saved.',
+        entityType: 'PatientProfile',
+        entityId: existing.id,
+      },
+      this.db,
+    );
+
     return this.getCurrentUser(userId);
   }
 
@@ -1090,6 +1106,17 @@ export class AuthService {
         // Ignore cleanup errors for legacy keys
       }
     }
+
+    await emitNotification(
+      {
+        recipientUserId: userId,
+        type: 'PROFILE_UPDATED',
+        title: 'Profile photo updated',
+        message: 'Your profile photo was updated successfully.',
+        entityType: user.role === 'DOCTOR' ? 'DoctorProfile' : 'PatientProfile',
+      },
+      this.db,
+    );
 
     return { hasProfilePhoto: true };
   }
@@ -1373,6 +1400,41 @@ export class AuthService {
 
       await tx.pendingRegistration.delete({ where: { id: pending.id } });
 
+      await emitNotification(
+        {
+          recipientUserId: createdUser.id,
+          type: 'EMAIL_VERIFIED',
+          title: 'Email verified & registration complete',
+          message:
+            createdUser.role === 'DOCTOR'
+              ? 'Your email is verified. Your doctor profile is now pending administrator verification.'
+              : 'Welcome to ilajsathi.com! Your email is verified and your account is active.',
+          entityType: 'User',
+          entityId: createdUser.id,
+          idempotencyKey: `notif:welcome:${createdUser.id}`,
+        },
+        tx,
+      );
+
+      await emitAdminNotifications(
+        {
+          type:
+            createdUser.role === 'DOCTOR' ? 'ADMIN_NEW_DOCTOR' : 'ADMIN_NEW_PATIENT',
+          title:
+            createdUser.role === 'DOCTOR'
+              ? 'New doctor registration'
+              : 'New patient registration',
+          message:
+            createdUser.role === 'DOCTOR'
+              ? `A new doctor (${createdUser.email}) completed registration and awaits verification.`
+              : `A new patient (${createdUser.email}) completed registration.`,
+          entityType: 'User',
+          entityId: createdUser.id,
+          idempotencyKeyPrefix: `notif:new-user:${createdUser.id}`,
+        },
+        tx,
+      );
+
       return {
         user: createdUser,
         doctorVerificationStatus,
@@ -1614,6 +1676,18 @@ export class AuthService {
           data: { revokedAt: now },
         });
       }
+
+      await emitNotification(
+        {
+          recipientUserId: user.id,
+          type: 'ACCOUNT_PASSWORD_CHANGED',
+          title: 'Password changed',
+          message: 'Your ilajsathi.com account password was changed.',
+          entityType: 'User',
+          entityId: user.id,
+        },
+        tx,
+      );
     });
 
     if (this.emailSender?.isConfigured()) {
@@ -1741,6 +1815,18 @@ export class AuthService {
         where: { userId: record.userId, revokedAt: null },
         data: { revokedAt: now },
       });
+
+      await emitNotification(
+        {
+          recipientUserId: record.userId,
+          type: 'ACCOUNT_PASSWORD_CHANGED',
+          title: 'Password reset completed',
+          message: 'Your ilajsathi.com account password was reset successfully.',
+          entityType: 'User',
+          entityId: record.userId,
+        },
+        tx,
+      );
 
       return updatedUser?.email;
     });

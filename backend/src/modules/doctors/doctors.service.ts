@@ -14,6 +14,10 @@ import {
 } from '../../utils/geo.js';
 import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
 import {
+  emitAdminNotifications,
+  emitNotification,
+} from '../notifications/notifications.service.js';
+import {
   getTodayIstDateString,
   parseIstDateToUtcRange,
   timeStringToMinutes,
@@ -805,7 +809,7 @@ export class DoctorsService {
           });
         }
 
-        return tx.doctorProfile.update({
+        const updatedRow = await tx.doctorProfile.update({
           where: { id: existing.id },
           data: {
             ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
@@ -845,6 +849,35 @@ export class DoctorsService {
           },
           select: DOCTOR_PROFILE_SELECT,
         });
+
+        await emitNotification(
+          {
+            recipientUserId: userId,
+            type: 'PROFILE_UPDATED',
+            title: 'Doctor profile updated',
+            message: requiresReverification
+              ? 'Your profile was updated and queued for verification review.'
+              : 'Your doctor profile changes have been saved.',
+            entityType: 'DoctorProfile',
+            entityId: existing.id,
+          },
+          tx,
+        );
+
+        if (requiresReverification) {
+          await emitAdminNotifications(
+            {
+              type: 'ADMIN_DOCTOR_RESUBMITTED',
+              title: 'Doctor profile requires re-verification',
+              message: `${updatedRow.fullName} updated key credentials and awaits verification.`,
+              entityType: 'DoctorProfile',
+              entityId: existing.id,
+            },
+            tx,
+          );
+        }
+
+        return updatedRow;
       });
 
       const { profilePhotoStorageKey, user, practiceLatitude, practiceLongitude, ...rest } =
@@ -923,7 +956,7 @@ export class DoctorsService {
     const sanitizedName = sanitizeOriginalFilename(file.originalname);
 
     try {
-      return await this.db.doctorDocument.create({
+      const createdDoc = await this.db.doctorDocument.create({
         data: {
           doctorId: doctor.id,
           documentType,
@@ -935,6 +968,20 @@ export class DoctorsService {
         },
         select: DOCUMENT_METADATA_SELECT,
       });
+
+      await emitAdminNotifications(
+        {
+          type: 'ADMIN_DOCUMENT_UPLOADED',
+          title: 'New doctor verification document',
+          message: `A doctor uploaded a ${documentType} document for verification.`,
+          entityType: 'DoctorProfile',
+          entityId: doctor.id,
+          idempotencyKeyPrefix: `notif:doc-upload:${createdDoc.id}`,
+        },
+        this.db,
+      );
+
+      return createdDoc;
     } catch (err) {
       await safeUnlink(resolveSafeStoragePath(persisted.storageKey));
       throw err;
@@ -1009,7 +1056,7 @@ export class DoctorsService {
       );
     }
 
-    return this.db.doctorProfile.update({
+    const updatedProfile = await this.db.doctorProfile.update({
       where: { id: doctor.id },
       data: {
         verificationStatus: 'PENDING',
@@ -1017,5 +1064,18 @@ export class DoctorsService {
       },
       select: DOCTOR_PROFILE_SELECT,
     });
+
+    await emitAdminNotifications(
+      {
+        type: 'ADMIN_DOCTOR_RESUBMITTED',
+        title: 'Doctor resubmitted for verification',
+        message: `${updatedProfile.fullName} resubmitted their profile for verification.`,
+        entityType: 'DoctorProfile',
+        entityId: doctor.id,
+      },
+      this.db,
+    );
+
+    return updatedProfile;
   }
 }

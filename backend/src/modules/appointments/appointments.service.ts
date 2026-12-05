@@ -1,6 +1,10 @@
 import { prisma } from '../../config/prisma.js';
 import type { AppointmentStatus, UserRole } from '../../generated/prisma/enums.js';
 import { enqueueAppointmentNotification } from '../../services/outbox.service.js';
+import {
+  emitAdminNotifications,
+  emitNotification,
+} from '../notifications/notifications.service.js';
 import { AppError } from '../../utils/errors.js';
 import { getIstDateAndMinutes, timeStringToMinutes } from '../../utils/istTime.js';
 import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
@@ -127,6 +131,7 @@ export class AppointmentsService {
         where: { id: input.doctorId },
         select: {
           id: true,
+          userId: true,
           fullName: true,
           verificationStatus: true,
           user: { select: { accountStatus: true, email: true } },
@@ -211,6 +216,46 @@ export class AppointmentsService {
           bodyText: `Hello ${doctor.fullName},\n\nYou have a new pending appointment request from ${patient.fullName} for ${scheduledStart.toISOString()} (UTC). Please review it in your Doctor Dashboard.`,
         });
       }
+
+      await emitNotification(
+        {
+          recipientUserId: patientUserId,
+          type: 'APPOINTMENT_REQUESTED',
+          title: 'Appointment request submitted',
+          message: `Your appointment request with ${doctor.fullName} is pending confirmation.`,
+          entityType: 'Appointment',
+          entityId: created.id,
+          idempotencyKey: `notif:appt-requested:patient:${created.id}`,
+        },
+        tx,
+      );
+
+      if (doctor.userId) {
+        await emitNotification(
+          {
+            recipientUserId: doctor.userId,
+            type: 'APPOINTMENT_REQUESTED',
+            title: 'New appointment request',
+            message: `${patient.fullName} requested an appointment.`,
+            entityType: 'Appointment',
+            entityId: created.id,
+            idempotencyKey: `notif:appt-requested:doctor:${created.id}`,
+          },
+          tx,
+        );
+      }
+
+      await emitAdminNotifications(
+        {
+          type: 'ADMIN_APPOINTMENT_BOOKED',
+          title: 'New appointment booked',
+          message: `A new appointment request was placed with ${doctor.fullName}.`,
+          entityType: 'Appointment',
+          entityId: created.id,
+          idempotencyKeyPrefix: `notif:appt-requested:admin:${created.id}`,
+        },
+        tx,
+      );
 
       return created;
     });
@@ -304,6 +349,7 @@ export class AppointmentsService {
         scheduledStart: true,
         patient: {
           select: {
+            userId: true,
             fullName: true,
             user: { select: { email: true } },
           },
@@ -374,6 +420,49 @@ export class AppointmentsService {
             : `Hello ${appointment.patient.fullName},\n\nYour appointment request with ${appointment.doctor.fullName} could not be confirmed at this time.`,
         });
       }
+
+      const isConfirmed = input.decision === 'CONFIRMED';
+      if (appointment.patient?.userId) {
+        await emitNotification(
+          {
+            recipientUserId: appointment.patient.userId,
+            type: isConfirmed ? 'APPOINTMENT_CONFIRMED' : 'APPOINTMENT_REJECTED',
+            title: isConfirmed ? 'Appointment confirmed' : 'Appointment request declined',
+            message: isConfirmed
+              ? `${appointment.doctor.fullName} confirmed your appointment.`
+              : `${appointment.doctor.fullName} could not confirm your appointment request.`,
+            entityType: 'Appointment',
+            entityId: appointmentId,
+            idempotencyKey: `notif:appt-${input.decision.toLowerCase()}:patient:${appointmentId}`,
+          },
+          tx,
+        );
+      }
+
+      await emitNotification(
+        {
+          recipientUserId: doctorUserId,
+          type: isConfirmed ? 'APPOINTMENT_CONFIRMED' : 'APPOINTMENT_REJECTED',
+          title: isConfirmed ? 'Appointment confirmed' : 'Appointment rejected',
+          message: `You marked the appointment request from ${appointment.patient?.fullName ?? 'patient'} as ${input.decision}.`,
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          idempotencyKey: `notif:appt-${input.decision.toLowerCase()}:doctor:${appointmentId}`,
+        },
+        tx,
+      );
+
+      await emitAdminNotifications(
+        {
+          type: 'ADMIN_APPOINTMENT_UPDATED',
+          title: `Appointment ${input.decision.toLowerCase()}`,
+          message: `Appointment with ${appointment.doctor.fullName} was ${input.decision.toLowerCase()}.`,
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          idempotencyKeyPrefix: `notif:appt-${input.decision.toLowerCase()}:admin:${appointmentId}`,
+        },
+        tx,
+      );
 
       return updated;
     });
@@ -480,6 +569,51 @@ export class AppointmentsService {
           bodyText: `Hello ${otherName || 'User'},\n\nThe appointment scheduled for ${appointment.scheduledStart.toISOString()} (UTC) has been cancelled.`,
         });
       }
+
+      const otherUserId =
+        role === 'PATIENT' ? appointment.doctor?.userId : appointment.patient?.userId;
+      if (otherUserId) {
+        await emitNotification(
+          {
+            recipientUserId: otherUserId,
+            type: 'APPOINTMENT_CANCELLED',
+            title: 'Appointment cancelled',
+            message:
+              role === 'PATIENT'
+                ? `${appointment.patient?.fullName ?? 'A patient'} cancelled their appointment.`
+                : `${appointment.doctor?.fullName ?? 'Your doctor'} cancelled your appointment.`,
+            entityType: 'Appointment',
+            entityId: appointmentId,
+            idempotencyKey: `notif:appt-cancelled:other:${appointmentId}:${role}`,
+          },
+          tx,
+        );
+      }
+
+      await emitNotification(
+        {
+          recipientUserId: userId,
+          type: 'APPOINTMENT_CANCELLED',
+          title: 'Appointment cancelled',
+          message: 'Your appointment cancellation has been recorded.',
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          idempotencyKey: `notif:appt-cancelled:self:${appointmentId}:${role}`,
+        },
+        tx,
+      );
+
+      await emitAdminNotifications(
+        {
+          type: 'ADMIN_APPOINTMENT_CANCELLED',
+          title: 'Appointment cancelled',
+          message: `An appointment with ${appointment.doctor?.fullName ?? 'a doctor'} was cancelled by ${role.toLowerCase()}.`,
+          entityType: 'Appointment',
+          entityId: appointmentId,
+          idempotencyKeyPrefix: `notif:appt-cancelled:admin:${appointmentId}:${role}`,
+        },
+        tx,
+      );
 
       return updated;
     });

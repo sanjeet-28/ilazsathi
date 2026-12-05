@@ -13,6 +13,7 @@ import type {
   AdminUsersQuery,
 } from './admin.validators.js';
 import { isPrismaMissingSchemaError } from '../../utils/prismaErrors.js';
+import { emitNotification } from '../notifications/notifications.service.js';
 
 function mapDecisionToAdminAction(decision: 'APPROVED' | 'REJECTED' | 'SUSPENDED'): AdminActionType {
   switch (decision) {
@@ -165,7 +166,7 @@ export class AdminVerificationService {
   ) {
     const existing = await this.db.doctorProfile.findUnique({
       where: { id: doctorId },
-      select: { id: true, fullName: true, verificationStatus: true },
+      select: { id: true, userId: true, fullName: true, verificationStatus: true },
     });
 
     if (!existing) {
@@ -227,6 +228,35 @@ export class AdminVerificationService {
           },
         },
       });
+
+      if (existing.userId) {
+        const reasonSuffix = input.notes ? ` Reason: ${input.notes}` : '';
+        const notifTitle =
+          input.decision === 'APPROVED'
+            ? 'Doctor profile approved'
+            : input.decision === 'REJECTED'
+              ? 'Doctor verification rejected'
+              : 'Doctor account suspended';
+        const notifMessage =
+          input.decision === 'APPROVED'
+            ? 'Your doctor verification has been approved. Your profile is now live to patients.'
+            : input.decision === 'REJECTED'
+              ? `Your doctor verification was rejected.${reasonSuffix}`
+              : `Your doctor account has been suspended.${reasonSuffix}`;
+
+        await emitNotification(
+          {
+            recipientUserId: existing.userId,
+            type: `VERIFICATION_${input.decision}`,
+            title: notifTitle,
+            message: notifMessage,
+            entityType: 'DoctorProfile',
+            entityId: doctorId,
+            idempotencyKey: `notif:doc-decision:${review.id}`,
+          },
+          tx,
+        );
+      }
 
       return { doctor: updatedDoctor, review };
     });
