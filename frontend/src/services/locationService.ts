@@ -17,6 +17,8 @@ export type SearchRadiusKm = 5 | 10 | 25 | 50;
 export const SEARCH_RADII_KM: SearchRadiusKm[] = [5, 10, 25, 50];
 
 export const OSM_ATTRIBUTION = 'Location data © OpenStreetMap contributors via Photon';
+export const OSM_SHORT_ATTRIBUTION = '© OpenStreetMap';
+export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 
 export type LocationDetectionErrorCode =
   | 'UNSUPPORTED'

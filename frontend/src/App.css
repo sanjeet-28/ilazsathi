@@ -2727,8 +2727,17 @@ main {
 
 .osm-attribution-note {
   margin: 0;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: var(--color-text-muted);
+}
+
+.osm-attribution-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.osm-attribution-link:hover {
+  text-decoration: underline;
 }
 
 .location-assist-row {

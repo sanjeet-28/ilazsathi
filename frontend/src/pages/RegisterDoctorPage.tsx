@@ -10,6 +10,10 @@ import { ApiClientError } from '../services/apiClient';
 import { fetchSpecializationsRequest } from '../services/authService';
 import type { SpecializationDto } from '../types/auth';
 import { sanitizeDigits } from '../utils/numericInput';
+import {
+  shouldClearCoordinatesOnAddressEdit,
+  type PracticeAddressFields,
+} from '../utils/practiceLocationHelpers';
 
 export function RegisterDoctorPage() {
   const { registerDoctor } = useAuth();
@@ -32,9 +36,10 @@ export function RegisterDoctorPage() {
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
+  const [practiceLocationText, setPracticeLocationText] = useState('');
+  const [autoFilledAddress, setAutoFilledAddress] = useState<PracticeAddressFields | null>(null);
   const [practiceLatitude, setPracticeLatitude] = useState<number | null>(null);
   const [practiceLongitude, setPracticeLongitude] = useState<number | null>(null);
-  const [clinicConfirmed, setClinicConfirmed] = useState(false);
   const [bio, setBio] = useState('');
   const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
   const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
@@ -114,6 +119,11 @@ export function RegisterDoctorPage() {
       return;
     }
 
+    if (practiceLocationText.trim().length < 2) {
+      setErrorMessage('Please enter your clinic / practice location.');
+      return;
+    }
+
     if (city.trim().length < 2 || area.trim().length < 2) {
       setErrorMessage('City and area/locality must each be at least 2 characters.');
       return;
@@ -127,17 +137,6 @@ export function RegisterDoctorPage() {
 
     if (selectedSpecIds.length === 0) {
       setErrorMessage('Please select at least one specialization (maximum 5).');
-      return;
-    }
-
-    if (
-      practiceLatitude !== null &&
-      practiceLongitude !== null &&
-      !clinicConfirmed
-    ) {
-      setErrorMessage(
-        'Please confirm that the detected GPS location represents your clinic / practice address, or clear the coordinates.',
-      );
       return;
     }
 
@@ -161,7 +160,7 @@ export function RegisterDoctorPage() {
         city: city.trim(),
         area: area.trim(),
         pinCode: pinCode.trim(),
-        ...(practiceLatitude !== null && practiceLongitude !== null && clinicConfirmed
+        ...(practiceLatitude !== null && practiceLongitude !== null
           ? { practiceLatitude, practiceLongitude }
           : {}),
         specializationIds: selectedSpecIds,
@@ -333,53 +332,6 @@ export function RegisterDoctorPage() {
                 </div>
 
                 <div className="field-group">
-                  <label htmlFor="doc-city">City</label>
-                  <input
-                    id="doc-city"
-                    type="text"
-                    placeholder="City"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    required
-                  />
-                  {fieldErrors.city?.[0] && (
-                    <span className="field-error">{fieldErrors.city[0]}</span>
-                  )}
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="doc-area">Area / Locality</label>
-                  <input
-                    id="doc-area"
-                    type="text"
-                    placeholder="Area or locality"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    required
-                  />
-                  {fieldErrors.area?.[0] && (
-                    <span className="field-error">{fieldErrors.area[0]}</span>
-                  )}
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="doc-pinCode">PIN Code</label>
-                  <input
-                    id="doc-pinCode"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="6-digit PIN"
-                    value={pinCode}
-                    onChange={(e) => setPinCode(sanitizeDigits(e.target.value, 6))}
-                    required
-                  />
-                  {fieldErrors.pinCode?.[0] && (
-                    <span className="field-error">{fieldErrors.pinCode[0]}</span>
-                  )}
-                </div>
-
-                <div className="field-group">
                   <label htmlFor="doc-duration">Consultation Duration (Minutes)</label>
                   <input
                     id="doc-duration"
@@ -415,21 +367,95 @@ export function RegisterDoctorPage() {
 
               <PracticeLocationPicker
                 idPrefix="reg-doc"
-                practiceLatitude={practiceLatitude}
-                practiceLongitude={practiceLongitude}
-                clinicConfirmed={clinicConfirmed}
-                onFillAddress={(patch) => {
-                  if (patch.city !== undefined) setCity(patch.city);
-                  if (patch.area !== undefined) setArea(patch.area);
-                  if (patch.pinCode !== undefined) setPinCode(patch.pinCode);
+                value={practiceLocationText}
+                required
+                onChangeValue={(nextValue) => {
+                  setPracticeLocationText(nextValue);
+                  setAutoFilledAddress(null);
                 }}
-                onChangeCoordinates={(lat, lon, confirmed) => {
+                onFillAddress={(fields) => {
+                  setCity(fields.city);
+                  setArea(fields.area);
+                  setPinCode(fields.pinCode);
+                  setAutoFilledAddress(fields);
+                }}
+                onChangeCoordinates={(lat, lon) => {
                   setPracticeLatitude(lat);
                   setPracticeLongitude(lon);
-                  setClinicConfirmed(confirmed);
                 }}
-                onChangeConfirmed={setClinicConfirmed}
               />
+
+              <div className="form-grid">
+                <div className="field-group">
+                  <label htmlFor="doc-city">City</label>
+                  <input
+                    id="doc-city"
+                    type="text"
+                    placeholder="City"
+                    value={city}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setCity(nextValue);
+                      if (shouldClearCoordinatesOnAddressEdit(autoFilledAddress, 'city', nextValue)) {
+                        setPracticeLatitude(null);
+                        setPracticeLongitude(null);
+                      }
+                    }}
+                    required
+                  />
+                  {fieldErrors.city?.[0] && (
+                    <span className="field-error">{fieldErrors.city[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-area">Area / Locality</label>
+                  <input
+                    id="doc-area"
+                    type="text"
+                    placeholder="Area or locality"
+                    value={area}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      setArea(nextValue);
+                      if (shouldClearCoordinatesOnAddressEdit(autoFilledAddress, 'area', nextValue)) {
+                        setPracticeLatitude(null);
+                        setPracticeLongitude(null);
+                      }
+                    }}
+                    required
+                  />
+                  {fieldErrors.area?.[0] && (
+                    <span className="field-error">{fieldErrors.area[0]}</span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="doc-pinCode">PIN Code</label>
+                  <input
+                    id="doc-pinCode"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit PIN"
+                    value={pinCode}
+                    onChange={(e) => {
+                      const nextValue = sanitizeDigits(e.target.value, 6);
+                      setPinCode(nextValue);
+                      if (
+                        shouldClearCoordinatesOnAddressEdit(autoFilledAddress, 'pinCode', nextValue)
+                      ) {
+                        setPracticeLatitude(null);
+                        setPracticeLongitude(null);
+                      }
+                    }}
+                    required
+                  />
+                  {fieldErrors.pinCode?.[0] && (
+                    <span className="field-error">{fieldErrors.pinCode[0]}</span>
+                  )}
+                </div>
+              </div>
 
               <ProfilePhotoPicker
                 id="doc-profile-photo"

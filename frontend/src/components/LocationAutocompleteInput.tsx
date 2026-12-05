@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  OSM_ATTRIBUTION,
+  OSM_COPYRIGHT_URL,
+  OSM_SHORT_ATTRIBUTION,
   suggestLocationsRequest,
   type NormalizedLocation,
 } from '../services/locationService';
@@ -13,6 +14,7 @@ export interface LocationAutocompleteInputProps {
   onChange: (value: string) => void;
   onSelectLocation: (location: NormalizedLocation) => void;
   disabled?: boolean;
+  required?: boolean;
   showAttribution?: boolean;
   className?: string;
 }
@@ -25,6 +27,7 @@ export function LocationAutocompleteInput({
   onChange,
   onSelectLocation,
   disabled = false,
+  required = false,
   showAttribution = true,
   className = '',
 }: LocationAutocompleteInputProps) {
@@ -113,6 +116,7 @@ export function LocationAutocompleteInput({
           placeholder={placeholder}
           value={value}
           disabled={disabled}
+          required={required}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => {
             if (suggestions.length > 0 || error) {
@@ -158,7 +162,16 @@ export function LocationAutocompleteInput({
             ))
           )}
           {showAttribution && (
-            <div className="location-dropdown-attribution">{OSM_ATTRIBUTION}</div>
+            <div className="location-dropdown-attribution">
+              <a
+                href={OSM_COPYRIGHT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="osm-attribution-link"
+              >
+                {OSM_SHORT_ATTRIBUTION}
+              </a>
+            </div>
           )}
         </div>
       )}

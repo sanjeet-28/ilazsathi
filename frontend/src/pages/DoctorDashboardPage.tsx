@@ -36,6 +36,10 @@ import {
 import type { SpecializationDto } from '../types/auth';
 import { formatIstDateTime, formatIstTimeRange, WEEKDAY_NAMES } from '../utils/dateTime';
 import { sanitizeDigits } from '../utils/numericInput';
+import {
+  shouldClearCoordinatesOnAddressEdit,
+  type PracticeAddressFields,
+} from '../utils/practiceLocationHelpers';
 
 const DOCUMENT_TYPE_LABELS: Record<DoctorDocumentType, string> = {
   MEDICAL_REGISTRATION_CERT: 'Medical Registration Certificate',
@@ -66,9 +70,10 @@ export function DoctorDashboardPage() {
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
+  const [practiceLocationText, setPracticeLocationText] = useState('');
+  const [autoFilledAddress, setAutoFilledAddress] = useState<PracticeAddressFields | null>(null);
   const [practiceLatitude, setPracticeLatitude] = useState<number | null>(null);
   const [practiceLongitude, setPracticeLongitude] = useState<number | null>(null);
-  const [clinicConfirmed, setClinicConfirmed] = useState(true);
   const [bio, setBio] = useState('');
   const [selectedSpecIds, setSelectedSpecIds] = useState<string[]>([]);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -114,9 +119,10 @@ export function DoctorDashboardPage() {
     setCity(doc.city);
     setArea(doc.area);
     setPinCode(doc.pinCode);
+    setPracticeLocationText([doc.area, doc.city, doc.pinCode].filter(Boolean).join(', '));
+    setAutoFilledAddress({ city: doc.city, area: doc.area, pinCode: doc.pinCode });
     setPracticeLatitude(doc.practiceLatitude ?? null);
     setPracticeLongitude(doc.practiceLongitude ?? null);
-    setClinicConfirmed(doc.practiceLatitude != null && doc.practiceLongitude != null);
     setBio(doc.bio ?? '');
     setSelectedSpecIds(doc.specializations.map((s) => s.specialization.id));
   }
@@ -174,19 +180,17 @@ export function DoctorDashboardPage() {
     setProfileMessage('');
     setProfileError('');
 
+    if (city.trim().length < 2 || area.trim().length < 2) {
+      setProfileError('City and area/locality must each be at least 2 characters.');
+      return;
+    }
+
     if (!/^\d{6}$/.test(pinCode.trim())) {
       setProfileError('PIN Code must be a 6-digit number.');
       return;
     }
     if (selectedSpecIds.length === 0) {
       setProfileError('Please select at least one specialization.');
-      return;
-    }
-
-    if (practiceLatitude !== null && practiceLongitude !== null && !clinicConfirmed) {
-      setProfileError(
-        'Please confirm that the detected GPS location represents your clinic / practice address, or clear the coordinates.',
-      );
       return;
     }
 
@@ -549,13 +553,48 @@ export function DoctorDashboardPage() {
                           onChange={(e) => setConsultationFee(sanitizeDigits(e.target.value, 6))}
                         />
                       </div>
+                    </div>
+
+                    <PracticeLocationPicker
+                      idPrefix="edit-doc"
+                      value={practiceLocationText}
+                      onChangeValue={(nextValue) => {
+                        setPracticeLocationText(nextValue);
+                        setAutoFilledAddress(null);
+                      }}
+                      onFillAddress={(fields) => {
+                        setCity(fields.city);
+                        setArea(fields.area);
+                        setPinCode(fields.pinCode);
+                        setAutoFilledAddress(fields);
+                      }}
+                      onChangeCoordinates={(lat, lon) => {
+                        setPracticeLatitude(lat);
+                        setPracticeLongitude(lon);
+                      }}
+                    />
+
+                    <div className="form-grid">
                       <div className="field-group">
                         <label htmlFor="edit-city">City</label>
                         <input
                           id="edit-city"
                           type="text"
                           value={city}
-                          onChange={(e) => setCity(e.target.value)}
+                          onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setCity(nextValue);
+                            if (
+                              shouldClearCoordinatesOnAddressEdit(
+                                autoFilledAddress,
+                                'city',
+                                nextValue,
+                              )
+                            ) {
+                              setPracticeLatitude(null);
+                              setPracticeLongitude(null);
+                            }
+                          }}
                           required
                         />
                       </div>
@@ -565,7 +604,20 @@ export function DoctorDashboardPage() {
                           id="edit-area"
                           type="text"
                           value={area}
-                          onChange={(e) => setArea(e.target.value)}
+                          onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setArea(nextValue);
+                            if (
+                              shouldClearCoordinatesOnAddressEdit(
+                                autoFilledAddress,
+                                'area',
+                                nextValue,
+                              )
+                            ) {
+                              setPracticeLatitude(null);
+                              setPracticeLongitude(null);
+                            }
+                          }}
                           required
                         />
                       </div>
@@ -577,29 +629,24 @@ export function DoctorDashboardPage() {
                           inputMode="numeric"
                           maxLength={6}
                           value={pinCode}
-                          onChange={(e) => setPinCode(sanitizeDigits(e.target.value, 6))}
+                          onChange={(e) => {
+                            const nextValue = sanitizeDigits(e.target.value, 6);
+                            setPinCode(nextValue);
+                            if (
+                              shouldClearCoordinatesOnAddressEdit(
+                                autoFilledAddress,
+                                'pinCode',
+                                nextValue,
+                              )
+                            ) {
+                              setPracticeLatitude(null);
+                              setPracticeLongitude(null);
+                            }
+                          }}
                           required
                         />
                       </div>
                     </div>
-
-                    <PracticeLocationPicker
-                      idPrefix="edit-doc"
-                      practiceLatitude={practiceLatitude}
-                      practiceLongitude={practiceLongitude}
-                      clinicConfirmed={clinicConfirmed}
-                      onFillAddress={(patch) => {
-                        if (patch.city !== undefined) setCity(patch.city);
-                        if (patch.area !== undefined) setArea(patch.area);
-                        if (patch.pinCode !== undefined) setPinCode(patch.pinCode);
-                      }}
-                      onChangeCoordinates={(lat, lon, confirmed) => {
-                        setPracticeLatitude(lat);
-                        setPracticeLongitude(lon);
-                        setClinicConfirmed(confirmed);
-                      }}
-                      onChangeConfirmed={setClinicConfirmed}
-                    />
 
                     <div className="field-group">
                       <span className="field-label">Specializations (1–5)</span>
