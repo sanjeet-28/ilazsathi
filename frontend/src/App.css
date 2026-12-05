@@ -786,15 +786,16 @@ main {
 
 .directory-layout {
   display: grid;
-  grid-template-columns: 1fr 310px;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
 
 .doctor-listing-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
 }
 
 .doctor-listing-card {
@@ -889,6 +890,20 @@ main {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.directory-sidebar--compact {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+  padding-top: 8px;
+}
+
+.directory-sidebar--compact .sidebar-card,
+.directory-sidebar--compact .sidebar-photo-card {
+  margin: 0;
+  height: 100%;
 }
 
 .sidebar-card {
@@ -2828,33 +2843,40 @@ main {
 
 
 /* =========================================================
-   Reusable Doctor Profile Card (Reference UI)
+   Reusable Doctor Profile Card (Reference UI — 2-Column Grid)
    ========================================================= */
+.directory-results-section {
+  background-color: #f3f7fd;
+}
+
 .doctor-showcase-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 20px;
-  padding: 20px;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  background: #ffffff;
+  border: 1px solid #dbe7f6;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 8px 24px rgba(15, 42, 84, 0.06);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  height: 100%;
+  min-width: 0;
 }
 
 .doctor-showcase-top {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: flex-start;
+  flex: 1 1 auto;
 }
 
 .doctor-showcase-photo-wrap {
-  flex: 0 0 154px;
-  width: 154px;
-  height: 176px;
-  border-radius: 16px;
+  flex: 0 0 124px;
+  width: 124px;
+  height: 142px;
+  border-radius: 14px;
   overflow: hidden;
-  background: linear-gradient(145deg, #e0f4f5 0%, #c8ecee 100%);
-  border: 1px solid #cde8ea;
+  background: linear-gradient(145deg, #e6f0ff 0%, #d4e4ff 100%);
+  border: 1px solid #cfe0fa;
 }
 
 .doctor-showcase-photo {
@@ -2870,12 +2892,12 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, #0d8f99 0%, #086972 100%);
+  background: linear-gradient(145deg, #0b5ed7 0%, #0948a8 100%);
   color: #ffffff;
 }
 
 .doctor-showcase-initials {
-  font-size: 2.1rem;
+  font-size: 1.85rem;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
@@ -2885,56 +2907,58 @@ main {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .doctor-showcase-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .doctor-showcase-name {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.24rem;
   font-weight: 800;
   color: #0f2440;
-  line-height: 1.2;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .doctor-showcase-qual {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 0.9rem;
   font-weight: 500;
-  color: var(--color-text-muted);
+  color: #475569;
+  line-height: 1.35;
 }
 
 .doctor-showcase-meta-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   color: #16325c;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .doctor-showcase-meta-row svg,
 .doctor-showcase-specs-label svg {
-  color: #2f558e;
+  color: #2c528c;
   flex-shrink: 0;
 }
 
 .doctor-showcase-specs-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .doctor-showcase-specs-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.95rem;
+  gap: 7px;
+  font-size: 0.9rem;
   font-weight: 700;
   color: #16325c;
 }
@@ -2942,78 +2966,109 @@ main {
 .doctor-showcase-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-left: 26px;
+  gap: 6px;
+  padding-left: 24px;
 }
 
 .doctor-spec-chip {
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
+  padding: 3px 10px;
   border-radius: 9999px;
-  background-color: #e6f6f7;
-  color: #086972;
-  font-size: 0.84rem;
+  background-color: #e6f0ff;
+  color: #163a70;
+  font-size: 0.79rem;
   font-weight: 600;
-  border: 1px solid #c2e7ea;
+  border: 1px solid #cfe0fa;
 }
 
 .doctor-showcase-rating-bar {
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-border);
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid #e6eef8;
 }
 
 .doctor-showcase-location-bar {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 11px 16px;
-  border-radius: 12px;
-  background-color: #f0f8f9;
-  border: 1px solid #d4ecee;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background-color: #eef4fc;
+  border: 1px solid #dce8f8;
   color: #13315c;
-  font-size: 0.94rem;
+  font-size: 0.86rem;
   font-weight: 500;
 }
 
 .doctor-showcase-loc-item {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .doctor-showcase-loc-item svg {
-  color: var(--color-primary);
+  color: #1a4d94;
   flex-shrink: 0;
 }
 
 .doctor-showcase-distance {
   font-weight: 600;
-  color: #086972;
+  color: #163a70;
 }
 
 .doctor-showcase-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
 }
 
 .doctor-showcase-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: 12px;
-  padding: 11px 16px;
+  gap: 7px;
+  border-radius: 10px;
+  padding: 10px 12px;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.doctor-showcase-actions .btn-primary.doctor-showcase-btn {
+  background-color: #0b5ed7;
+  border-color: #0b5ed7;
+  color: #ffffff;
+}
+
+.doctor-showcase-actions .btn-primary.doctor-showcase-btn:hover {
+  background-color: #094eb5;
+  border-color: #094eb5;
 }
 
 .doctor-showcase-btn--chat {
-  border-width: 1.5px;
+  background-color: #ffffff;
+  color: #0b5ed7;
+  border: 1.5px solid #9ec5fe;
+}
+
+.doctor-showcase-btn--chat:hover {
+  background-color: #eff6ff;
+  border-color: #0b5ed7;
+  color: #0948a8;
+}
+
+@media (max-width: 900px) {
+  .doctor-listing-stack {
+    grid-template-columns: 1fr;
+  }
+
+  .directory-sidebar--compact {
+    grid-template-columns: 1fr;
+  }
 }
 
 .doctor-profile-left-col {

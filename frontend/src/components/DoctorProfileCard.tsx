@@ -34,7 +34,11 @@ export interface DoctorProfileCardProps {
 }
 
 function getInitials(name: string): string {
-  const cleaned = name.replace(/^dr\.?\s+/i, '').trim();
+  const cleaned = name
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/^dr\.?\s+/i, '')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim();
   const parts = cleaned.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'DR';
   if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();

@@ -521,7 +521,7 @@ export function DoctorsSearchPage() {
               )}
             </div>
 
-            <aside className="directory-sidebar">
+            <aside className="directory-sidebar directory-sidebar--compact">
               <div className="sidebar-card">
                 <h3>About Verified Discovery</h3>
                 <p>

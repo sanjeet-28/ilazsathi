@@ -268,6 +268,10 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Note**: Chrome remote debugging (`DevToolsActivePort`) was unavailable on this machine, so automated multi-viewport browser QA was blocked.
 - **Final Checks**: `53/53` backend tests, `6/6` frontend tests, `npx prisma validate`, `npx prisma migrate status`, `npm run db:check`, `npm run email:check`, `backend` & `frontend` `typecheck` & `build`, and `npm audit --omit=dev` (`0` vulnerabilities in `frontend/`; `3 high` transitive advisories in `prisma` CLI `effect <=3.22.0` in `backend/`) all verified.
 
+### 2-Column Doctor Search Profile Card Grid (Complete)
+- **2-Column Grid & Compact Sidebar (`App.css`, `DoctorsSearchPage.tsx`, `DoctorProfileCard.tsx`)**: Redesigned `.doctor-listing-stack` into a responsive 2-column grid (`repeat(2, minmax(0, 1fr))` on desktop `>900px`, single-column on tablet/mobile `<=900px`), repositioned `.directory-sidebar--compact` below the grid so cards use full content width, styled `DoctorProfileCard` with white backgrounds, soft light-blue outer section (`#f3f7fd`), light-blue specialisation chips (`#e6f0ff`), light-blue location strip (`#eef4fc`), blue `Book Appointment` & outlined `Chat with Doctor` buttons, and sanitized `getInitials()` so parenthetical suffixes never leak punctuation into placeholder avatars.
+- **Verification**: `6/6` frontend tests, `frontend` `tsc --noEmit`, and `vite build` passed.
+
 ---
 
 ## Current Project Status
