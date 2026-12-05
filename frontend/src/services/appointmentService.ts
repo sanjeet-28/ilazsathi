@@ -27,6 +27,7 @@ export interface AppointmentDto {
     area: string;
     pinCode: string;
     consultationFee: string | number | null;
+    clinicContactPhone?: string | null;
     isVerified?: boolean;
     hasProfilePhoto?: boolean;
   };

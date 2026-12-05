@@ -27,6 +27,7 @@ export interface DoctorProfileDto {
   practiceLatitude?: number | null;
   practiceLongitude?: number | null;
   verificationStatus: VerificationStatus;
+  clinicContactPhone?: string | null;
   isVerified?: boolean;
   hasProfilePhoto?: boolean;
   lastSubmittedAt: string;

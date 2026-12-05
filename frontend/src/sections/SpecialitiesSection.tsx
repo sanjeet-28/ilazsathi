@@ -5,30 +5,12 @@ import {
   getHealthcareImageByCategory,
   type HealthcareImageAsset,
 } from '../lib/healthcareImages';
+import {
+  DEFAULT_SPECIALIZATIONS,
+  SPECIALITY_SUMMARIES,
+} from '../lib/specializations';
 import { fetchSpecializationsRequest } from '../services/authService';
 import type { SpecializationDto } from '../types/auth';
-
-const FALLBACK_SPECIALITIES: SpecializationDto[] = [
-  { id: 'general-physician', name: 'General Physician', slug: 'general-physician' },
-  { id: 'cardiology', name: 'Cardiology', slug: 'cardiology' },
-  { id: 'dermatology', name: 'Dermatology', slug: 'dermatology' },
-  { id: 'dentistry', name: 'Dentistry', slug: 'dentistry' },
-  { id: 'paediatrics', name: 'Paediatrics', slug: 'paediatrics' },
-  { id: 'orthopaedics', name: 'Orthopaedics', slug: 'orthopaedics' },
-  { id: 'gynaecology', name: 'Gynaecology', slug: 'gynaecology' },
-  { id: 'ophthalmology', name: 'Ophthalmology', slug: 'ophthalmology' },
-];
-
-const SPECIALITY_SUMMARIES: Record<string, string> = {
-  'general-physician': 'For everyday health concerns and primary care',
-  cardiology: 'Heart care, blood pressure, and preventive screening',
-  dermatology: 'Skin, hair, and nail consultations',
-  dentistry: 'Dental care, oral hygiene, and check-ups',
-  paediatrics: 'Care for infants, children, and adolescents',
-  orthopaedics: 'Bone, joint, muscle, and mobility care',
-  gynaecology: "Women's health and maternity guidance",
-  ophthalmology: 'Vision check-ups and eye care consultations',
-};
 
 function getSpecialityIcon(slug: string): ReactNode {
   switch (slug) {
@@ -139,7 +121,7 @@ function getSpecialityImage(slug: string): HealthcareImageAsset | undefined {
 }
 
 export function SpecialitiesSection() {
-  const [specialities, setSpecialities] = useState<SpecializationDto[]>(FALLBACK_SPECIALITIES);
+  const [specialities, setSpecialities] = useState<SpecializationDto[]>(DEFAULT_SPECIALIZATIONS);
 
   useEffect(() => {
     let active = true;

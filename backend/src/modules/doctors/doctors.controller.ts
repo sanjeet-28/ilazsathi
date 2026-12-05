@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../utils/errors.js';
 import { safeUnlink } from '../../utils/documentStorage.js';
-import { resolveSafeProfilePhotoPath } from '../../utils/profilePhotoStorage.js';
+import {
+  getPrivateClinicPhotoRoot,
+  resolveSafeProfilePhotoPath,
+} from '../../utils/profilePhotoStorage.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
 import type { DoctorsService } from './doctors.service.js';
 import {
@@ -265,6 +268,138 @@ export class DoctorsController {
         success: true,
         data: { doctor },
       });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  listMyClinicPhotos = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const clinicPhotos = await this.doctorsService.listMyClinicPhotos(req.auth.userId);
+      res.status(200).json({
+        success: true,
+        data: { clinicPhotos },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  uploadClinicPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        if (req.file?.path) await safeUnlink(req.file.path);
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      if (!req.file) {
+        throw new AppError(400, 'Clinic photo file is required', 'FILE_REQUIRED');
+      }
+      const clinicPhoto = await this.doctorsService.uploadClinicPhoto(req.auth.userId, {
+        path: req.file.path,
+        originalname: req.file.originalname,
+        size: req.file.size,
+      });
+      res.status(201).json({
+        success: true,
+        data: { clinicPhoto },
+      });
+    } catch (err) {
+      if (req.file?.path) {
+        await safeUnlink(req.file.path);
+      }
+      next(err);
+    }
+  };
+
+  replaceClinicPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        if (req.file?.path) await safeUnlink(req.file.path);
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      if (!req.file) {
+        throw new AppError(400, 'Clinic photo file is required', 'FILE_REQUIRED');
+      }
+      const photoId = String(req.params.photoId || '');
+      const clinicPhoto = await this.doctorsService.replaceClinicPhoto(req.auth.userId, photoId, {
+        path: req.file.path,
+        originalname: req.file.originalname,
+        size: req.file.size,
+      });
+      res.status(200).json({
+        success: true,
+        data: { clinicPhoto },
+      });
+    } catch (err) {
+      if (req.file?.path) {
+        await safeUnlink(req.file.path);
+      }
+      next(err);
+    }
+  };
+
+  deleteClinicPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const photoId = String(req.params.photoId || '');
+      const result = await this.doctorsService.deleteClinicPhoto(req.auth.userId, photoId);
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getMyClinicPhoto = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.auth) {
+        throw new AppError(401, 'Authentication required', 'UNAUTHORIZED');
+      }
+      const photoId = String(req.params.photoId || '');
+      const photo = await this.doctorsService.getMyClinicPhotoFile(req.auth.userId, photoId);
+      const filePath = resolveSafeProfilePhotoPath(photo.storageKey, getPrivateClinicPhotoRoot());
+      try {
+        await fs.access(filePath);
+      } catch {
+        throw new AppError(404, 'Clinic photo not found', 'CLINIC_PHOTO_NOT_FOUND');
+      }
+
+      res.setHeader('Content-Type', photo.mimeType);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.sendFile(filePath);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPublicClinicPhoto = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const doctorId = String(req.params.id || '');
+      const photoId = String(req.params.photoId || '');
+      const photo = await this.doctorsService.getPublicApprovedDoctorClinicPhoto(doctorId, photoId);
+      const filePath = resolveSafeProfilePhotoPath(photo.storageKey, getPrivateClinicPhotoRoot());
+      try {
+        await fs.access(filePath);
+      } catch {
+        throw new AppError(404, 'Clinic photo not found', 'CLINIC_PHOTO_NOT_FOUND');
+      }
+
+      res.setHeader('Content-Type', photo.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.sendFile(filePath);
     } catch (err) {
       next(err);
     }

@@ -11,6 +11,7 @@ const INITIAL_SPECIALIZATIONS = [
   { name: 'Paediatrics', slug: 'paediatrics' },
   { name: 'Gynaecology', slug: 'gynaecology' },
   { name: 'Ophthalmology', slug: 'ophthalmology' },
+  { name: 'Others', slug: 'others' },
 ] as const;
 
 async function seed(): Promise<void> {

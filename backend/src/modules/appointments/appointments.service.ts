@@ -36,6 +36,7 @@ const APPOINTMENT_SELECT = {
       area: true,
       pinCode: true,
       consultationFee: true,
+      clinicContactPhone: true,
       verificationStatus: true,
       profilePhotoStorageKey: true,
       user: {
@@ -64,9 +65,11 @@ const APPOINTMENT_SELECT = {
 
 function formatAppointmentList<
   T extends {
+    status?: string;
     doctor: {
       verificationStatus?: string;
       profilePhotoStorageKey?: string | null;
+      clinicContactPhone?: string | null;
       user?: { accountStatus?: string } | null;
       [key: string]: unknown;
     };
@@ -75,14 +78,23 @@ function formatAppointmentList<
   },
 >(rows: T[], role: UserRole) {
   return rows.map((row) => {
-    const { verificationStatus, profilePhotoStorageKey, user, ...doctorRest } = row.doctor;
+    const {
+      verificationStatus,
+      profilePhotoStorageKey,
+      clinicContactPhone,
+      user,
+      ...doctorRest
+    } = row.doctor;
     const isVerified = verificationStatus === 'APPROVED' && user?.accountStatus === 'ACTIVE';
+    const revealClinicPhone =
+      role === 'PATIENT' && row.status !== 'CANCELLED' && row.status !== 'REJECTED';
     return {
       ...row,
       doctor: {
         ...doctorRest,
         isVerified,
         hasProfilePhoto: Boolean(profilePhotoStorageKey),
+        ...(revealClinicPhone ? { clinicContactPhone: clinicContactPhone ?? null } : {}),
       },
       review: role === 'PATIENT' ? (row.review ?? null) : undefined,
     };
@@ -194,17 +206,39 @@ export class AppointmentsService {
         );
       }
 
-      const created = await tx.appointment.create({
-        data: {
-          patientId: patient.id,
-          doctorId: doctor.id,
-          scheduledStart,
-          scheduledEnd,
-          status: 'PENDING',
-          patientNote: input.patientNote ?? null,
-        },
-        select: APPOINTMENT_SELECT,
-      });
+      let created;
+      try {
+        created = await tx.appointment.create({
+          data: {
+            patientId: patient.id,
+            doctorId: doctor.id,
+            scheduledStart,
+            scheduledEnd,
+            status: 'PENDING',
+            patientNote: input.patientNote ?? null,
+          },
+          select: APPOINTMENT_SELECT,
+        });
+      } catch (err) {
+        if (!isPrismaMissingSchemaError(err)) throw err;
+        const { review: _r, doctor: docSel, ...baseSelect } = APPOINTMENT_SELECT;
+        const {
+          profilePhotoStorageKey: _p,
+          clinicContactPhone: _cp,
+          ...legacyDocSelect
+        } = docSel.select;
+        created = await tx.appointment.create({
+          data: {
+            patientId: patient.id,
+            doctorId: doctor.id,
+            scheduledStart,
+            scheduledEnd,
+            status: 'PENDING',
+            patientNote: input.patientNote ?? null,
+          },
+          select: { ...baseSelect, doctor: { select: legacyDocSelect } },
+        });
+      }
 
       if (tx.emailNotificationOutbox && doctor.user.email) {
         await enqueueAppointmentNotification(tx, {
@@ -257,7 +291,7 @@ export class AppointmentsService {
         tx,
       );
 
-      return created;
+      return formatAppointmentList([created], 'PATIENT')[0]!;
     });
   }
 
@@ -284,7 +318,11 @@ export class AppointmentsService {
       } catch (err) {
         if (!isPrismaMissingSchemaError(err)) throw err;
         const { review: _r, doctor: docSel, ...baseSelect } = APPOINTMENT_SELECT;
-        const { profilePhotoStorageKey: _p, ...legacyDocSelect } = docSel.select;
+        const {
+          profilePhotoStorageKey: _p,
+          clinicContactPhone: _cp,
+          ...legacyDocSelect
+        } = docSel.select;
         const rows = await this.db.appointment.findMany({
           where: {
             patientId: patient.id,
@@ -319,7 +357,11 @@ export class AppointmentsService {
       } catch (err) {
         if (!isPrismaMissingSchemaError(err)) throw err;
         const { review: _r, doctor: docSel, ...baseSelect } = APPOINTMENT_SELECT;
-        const { profilePhotoStorageKey: _p, ...legacyDocSelect } = docSel.select;
+        const {
+          profilePhotoStorageKey: _p,
+          clinicContactPhone: _cp,
+          ...legacyDocSelect
+        } = docSel.select;
         const rows = await this.db.appointment.findMany({
           where: {
             doctorId: doctor.id,

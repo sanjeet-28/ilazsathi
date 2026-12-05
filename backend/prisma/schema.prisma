@@ -152,6 +152,7 @@ model DoctorProfile {
   practiceLatitude        Decimal?           @db.Decimal(9, 6)
   practiceLongitude       Decimal?           @db.Decimal(9, 6)
   verificationStatus      VerificationStatus @default(PENDING)
+  clinicContactPhone      String?            @db.VarChar(25)
   profilePhotoStorageKey  String?            @unique @db.VarChar(255)
   profilePhotoMimeType    String?            @db.VarChar(100)
   lastSubmittedAt         DateTime           @default(now())
@@ -162,6 +163,7 @@ model DoctorProfile {
   user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   specializations     DoctorSpecialization[]
   documents           DoctorDocument[]
+  clinicPhotos        DoctorClinicPhoto[]
   verificationReviews DoctorVerificationReview[]
   availabilities      DoctorAvailability[]
   appointments        Appointment[]
@@ -216,6 +218,22 @@ model DoctorDocument {
 
   @@index([doctorId, documentType])
   @@index([reviewStatus])
+}
+
+model DoctorClinicPhoto {
+  id               String   @id @default(uuid()) @db.VarChar(36)
+  doctorId         String   @db.VarChar(36)
+  originalFilename String   @db.VarChar(255)
+  storageKey       String   @unique @db.VarChar(255)
+  mimeType         String   @db.VarChar(100)
+  fileSizeBytes    Int      @db.UnsignedInt
+  sortOrder        Int      @default(0) @db.UnsignedSmallInt
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, sortOrder, createdAt])
 }
 
 model DoctorVerificationReview {

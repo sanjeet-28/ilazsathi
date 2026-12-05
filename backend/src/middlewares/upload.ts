@@ -101,6 +101,36 @@ export function singleProfilePhotoUpload(req: Request, res: Response, next: Next
   handlePhotoUpload(req, res, next);
 }
 
+export function singleClinicPhotoUpload(req: Request, res: Response, next: NextFunction): void {
+  multerPhotoUpload.single('clinicPhoto')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        next(new AppError(400, 'Clinic photo exceeds maximum 5 MB limit', 'FILE_TOO_LARGE'));
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        next(
+          new AppError(
+            400,
+            'Upload one image in the "clinicPhoto" field',
+            'INVALID_UPLOAD_FIELD',
+          ),
+        );
+        return;
+      }
+      next(new AppError(400, err.message, 'UPLOAD_ERROR'));
+      return;
+    }
+
+    next(err);
+  });
+}
+
 export const uploadRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,

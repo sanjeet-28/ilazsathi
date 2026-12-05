@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { authorizeRoles, createAuthenticateMiddleware } from '../../middlewares/auth.js';
-import { singleDocumentUpload, uploadRateLimiter } from '../../middlewares/upload.js';
+import {
+  singleClinicPhotoUpload,
+  singleDocumentUpload,
+  uploadRateLimiter,
+} from '../../middlewares/upload.js';
 import type { JwtConfig } from '../../utils/tokens.js';
 import { DoctorsController } from './doctors.controller.js';
 import { DoctorsService } from './doctors.service.js';
@@ -32,12 +36,32 @@ export function createDoctorsRouter(jwtConfig: Omit<JwtConfig, 'expiresIn'>): Ro
     doctorOnly,
     controller.downloadMyDocument,
   );
+  router.get('/me/clinic-photos', authenticate, doctorOnly, controller.listMyClinicPhotos);
+  router.post(
+    '/me/clinic-photos',
+    authenticate,
+    doctorOnly,
+    uploadRateLimiter,
+    singleClinicPhotoUpload,
+    controller.uploadClinicPhoto,
+  );
+  router.put(
+    '/me/clinic-photos/:photoId',
+    authenticate,
+    doctorOnly,
+    uploadRateLimiter,
+    singleClinicPhotoUpload,
+    controller.replaceClinicPhoto,
+  );
+  router.delete('/me/clinic-photos/:photoId', authenticate, doctorOnly, controller.deleteClinicPhoto);
+  router.get('/me/clinic-photos/:photoId', authenticate, doctorOnly, controller.getMyClinicPhoto);
   router.post('/me/resubmit', authenticate, doctorOnly, controller.resubmit);
 
   // Public discovery (strictly APPROVED + ACTIVE doctors only)
   router.get('/', controller.listPublic);
   router.get('/:id', controller.getPublicById);
   router.get('/:id/photo', controller.getPublicPhoto);
+  router.get('/:id/clinic-photos/:photoId', controller.getPublicClinicPhoto);
   router.get('/:id/rating-summary', controller.getPublicRatingSummary);
   router.get('/:id/slots', controller.getPublicSlots);
 

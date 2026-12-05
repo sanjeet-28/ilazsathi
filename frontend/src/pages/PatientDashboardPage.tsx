@@ -421,6 +421,14 @@ export function PatientDashboardPage() {
                   ? `INR ${appt.doctor.consultationFee}`
                   : 'Consult clinic'}
               </div>
+              {appt.doctor.clinicContactPhone && (
+                <div className="doc-sub">
+                  Clinic Contact:{' '}
+                  <a href={`tel:${appt.doctor.clinicContactPhone.replace(/\s+/g, '')}`}>
+                    {appt.doctor.clinicContactPhone}
+                  </a>
+                </div>
+              )}
             </div>
           </div>
 

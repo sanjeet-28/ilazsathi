@@ -1,4 +1,4 @@
-import { API_BASE_URL, apiDownloadFile, apiFetch } from './apiClient';
+import { API_BASE_URL, apiDownloadFile, apiFetch, apiFetchBlobUrl } from './apiClient';
 import type { DoctorProfileDto, VerificationStatus } from '../types/auth';
 
 export type DoctorDocumentType =
@@ -25,11 +25,21 @@ export interface DoctorVerificationReviewDto {
   decidedAt: string;
 }
 
+export interface DoctorClinicPhotoDto {
+  id: string;
+  originalFilename?: string;
+  mimeType?: string;
+  fileSizeBytes?: number;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export interface DetailedDoctorProfileDto extends DoctorProfileDto {
   specializations: Array<{
     specialization: { id: string; name: string; slug: string };
   }>;
   verificationReviews: DoctorVerificationReviewDto[];
+  clinicPhotos?: DoctorClinicPhotoDto[];
 }
 
 export interface UpdateDoctorProfilePayload {
@@ -41,6 +51,7 @@ export interface UpdateDoctorProfilePayload {
   bio?: string | null;
   consultationFee?: number | null;
   consultationDurationMin?: number;
+  clinicContactPhone?: string | null;
   city?: string;
   area?: string;
   pinCode?: string;
@@ -140,6 +151,50 @@ export function getPublicDoctorPhotoUrl(doctorId: string): string {
   return `${API_BASE_URL}/doctors/${encodeURIComponent(doctorId)}/photo`;
 }
 
+export function getPublicClinicPhotoUrl(doctorId: string, photoId: string): string {
+  return `${API_BASE_URL}/doctors/${encodeURIComponent(doctorId)}/clinic-photos/${encodeURIComponent(photoId)}`;
+}
+
+export async function listMyClinicPhotosRequest(): Promise<DoctorClinicPhotoDto[]> {
+  const res = await apiFetch<{ success: boolean; data: { clinicPhotos: DoctorClinicPhotoDto[] } }>(
+    '/doctors/me/clinic-photos',
+  );
+  return res.data.clinicPhotos;
+}
+
+export async function uploadMyClinicPhotoRequest(file: File): Promise<DoctorClinicPhotoDto> {
+  const formData = new FormData();
+  formData.append('clinicPhoto', file);
+  const res = await apiFetch<{ success: boolean; data: { clinicPhoto: DoctorClinicPhotoDto } }>(
+    '/doctors/me/clinic-photos',
+    { method: 'POST', body: formData },
+  );
+  return res.data.clinicPhoto;
+}
+
+export async function replaceMyClinicPhotoRequest(
+  photoId: string,
+  file: File,
+): Promise<DoctorClinicPhotoDto> {
+  const formData = new FormData();
+  formData.append('clinicPhoto', file);
+  const res = await apiFetch<{ success: boolean; data: { clinicPhoto: DoctorClinicPhotoDto } }>(
+    `/doctors/me/clinic-photos/${encodeURIComponent(photoId)}`,
+    { method: 'PUT', body: formData },
+  );
+  return res.data.clinicPhoto;
+}
+
+export async function deleteMyClinicPhotoRequest(photoId: string): Promise<void> {
+  await apiFetch(`/doctors/me/clinic-photos/${encodeURIComponent(photoId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function fetchMyClinicPhotoBlobUrl(photoId: string): Promise<string | null> {
+  return apiFetchBlobUrl(`/doctors/me/clinic-photos/${encodeURIComponent(photoId)}`);
+}
+
 export interface AvailabilityWindowDto {
   id?: string;
   dayOfWeek: number;
@@ -150,6 +205,7 @@ export interface AvailabilityWindowDto {
 }
 
 export interface PublicDoctorDetailDto extends PublicDoctorListItemDto {
+  clinicPhotos?: DoctorClinicPhotoDto[];
   availabilities: Array<{
     id: string;
     dayOfWeek: number;

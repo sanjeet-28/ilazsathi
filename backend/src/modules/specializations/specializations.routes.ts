@@ -16,6 +16,12 @@ export function createSpecializationsRouter(db: typeof prisma = prisma): Router 
         orderBy: { name: 'asc' },
       });
 
+      specializations.sort((a, b) => {
+        if (a.slug === 'others') return 1;
+        if (b.slug === 'others') return -1;
+        return a.name.localeCompare(b.name);
+      });
+
       res.status(200).json({
         success: true,
         data: { specializations },

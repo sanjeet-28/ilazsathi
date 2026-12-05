@@ -6,8 +6,12 @@ import { Header } from '../components/Header';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
-import { createAppointmentRequest } from '../services/appointmentService';
 import {
+  createAppointmentRequest,
+  type AppointmentDto,
+} from '../services/appointmentService';
+import {
+  getPublicClinicPhotoUrl,
   getPublicDoctorByIdRequest,
   getPublicDoctorSlotsRequest,
   type DoctorSlotDto,
@@ -32,6 +36,7 @@ export function DoctorProfilePage() {
 
   const [booking, setBooking] = useState(false);
   const [bookingMessage, setBookingMessage] = useState('');
+  const [bookedAppointment, setBookedAppointment] = useState<AppointmentDto | null>(null);
   const [bookingError, setBookingError] = useState('');
 
   useEffect(() => {
@@ -82,6 +87,7 @@ export function DoctorProfilePage() {
     if (!id || !selectedSlotStart) return;
     setBookingError('');
     setBookingMessage('');
+    setBookedAppointment(null);
 
     if (!user) {
       navigate('/login', { state: { from: `/doctors/${id}` } });
@@ -90,11 +96,12 @@ export function DoctorProfilePage() {
 
     setBooking(true);
     try {
-      await createAppointmentRequest({
+      const created = await createAppointmentRequest({
         doctorId: id,
         scheduledStart: selectedSlotStart,
         ...(patientNote.trim() ? { patientNote: patientNote.trim() } : {}),
       });
+      setBookedAppointment(created);
       setBookingMessage(
         'Appointment request submitted (PENDING doctor confirmation). View it in your Patient Dashboard.',
       );
@@ -155,6 +162,23 @@ export function DoctorProfilePage() {
                       </dd>
                     </div>
                   </dl>
+
+                  {doctor.clinicPhotos && doctor.clinicPhotos.length > 0 && (
+                    <div className="doc-list-wrap">
+                      <h3>Clinic &amp; Hospital Photos</h3>
+                      <div className="clinic-gallery-grid">
+                        {doctor.clinicPhotos.map((cp, idx) => (
+                          <img
+                            key={cp.id}
+                            src={getPublicClinicPhotoUrl(doctor.id, cp.id)}
+                            alt={`${doctor.fullName} clinic view ${idx + 1}`}
+                            className="clinic-gallery-img"
+                            loading="lazy"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="doc-list-wrap">
                     <h3>Weekly Schedule (Asia/Kolkata)</h3>
@@ -238,8 +262,20 @@ export function DoctorProfilePage() {
 
                   {bookingMessage && (
                     <div className="form-feedback form-feedback--info" role="status">
-                      {bookingMessage}{' '}
-                      <Link to="/patient/dashboard">Go to Patient Dashboard</Link>
+                      <div>
+                        {bookingMessage}{' '}
+                        <Link to="/patient/dashboard">Go to Patient Dashboard</Link>
+                      </div>
+                      {bookedAppointment?.doctor.clinicContactPhone && (
+                        <div className="doc-sub" style={{ marginTop: '6px' }}>
+                          <strong>Doctor Contact Phone:</strong>{' '}
+                          <a
+                            href={`tel:${bookedAppointment.doctor.clinicContactPhone.replace(/\s+/g, '')}`}
+                          >
+                            {bookedAppointment.doctor.clinicContactPhone}
+                          </a>
+                        </div>
+                      )}
                     </div>
                   )}
                   {bookingError && (

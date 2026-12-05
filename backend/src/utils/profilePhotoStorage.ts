@@ -19,6 +19,10 @@ export function getPrivateProfilePhotoRoot(): string {
   return path.resolve(process.cwd(), 'uploads', 'profile-photos');
 }
 
+export function getPrivateClinicPhotoRoot(): string {
+  return path.resolve(process.cwd(), 'uploads', 'clinic-photos');
+}
+
 export function resolveSafeProfilePhotoPath(
   storageKey: string,
   rootDir = getPrivateProfilePhotoRoot(),

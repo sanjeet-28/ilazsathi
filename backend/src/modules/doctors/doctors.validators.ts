@@ -135,6 +135,27 @@ export const updateDoctorProfileSchema = z
       .nullable()
       .optional(),
     consultationDurationMin: z.coerce.number().int().min(5).max(120).optional(),
+    clinicContactPhone: z.preprocess(
+      (val) => {
+        if (val === undefined) return undefined;
+        if (val === null) return null;
+        const trimmed = String(val).trim();
+        return trimmed === '' ? null : trimmed;
+      },
+      z
+        .string()
+        .max(20, 'Contact phone number must not exceed 20 characters')
+        .refine(
+          (val) => {
+            if (!/^\+?[0-9\s()-]{7,20}$/.test(val)) return false;
+            const digits = val.replace(/\D/g, '');
+            return digits.length >= 7 && digits.length <= 15;
+          },
+          'Enter a valid phone number (7-15 digits, optional + country code)',
+        )
+        .nullable()
+        .optional(),
+    ),
     city: z.string().trim().min(2).max(100).optional(),
     area: z.string().trim().min(2).max(150).optional(),
     pinCode: z

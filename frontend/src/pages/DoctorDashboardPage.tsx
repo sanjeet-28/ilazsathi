@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AccountPhotoCard } from '../components/AccountPhotoCard';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
+import { ClinicPhotosManager } from '../components/ClinicPhotosManager';
 import { EmailVerificationBanner } from '../components/EmailVerificationBanner';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
@@ -186,6 +187,7 @@ export function DoctorDashboardPage() {
   const [experienceYears, setExperienceYears] = useState('0');
   const [consultationDurationMin, setConsultationDurationMin] = useState('15');
   const [consultationFee, setConsultationFee] = useState('');
+  const [clinicContactPhone, setClinicContactPhone] = useState('');
   const [city, setCity] = useState('');
   const [area, setArea] = useState('');
   const [pinCode, setPinCode] = useState('');
@@ -236,6 +238,7 @@ export function DoctorDashboardPage() {
     setExperienceYears(String(doc.experienceYears));
     setConsultationDurationMin(String(doc.consultationDurationMin));
     setConsultationFee(doc.consultationFee !== null ? String(doc.consultationFee) : '');
+    setClinicContactPhone(doc.clinicContactPhone ?? '');
     setCity(doc.city);
     setArea(doc.area);
     setPinCode(doc.pinCode);
@@ -343,6 +346,7 @@ export function DoctorDashboardPage() {
         experienceYears: Number(experienceYears),
         consultationDurationMin: Number(consultationDurationMin),
         consultationFee: feeValue,
+        clinicContactPhone: clinicContactPhone.trim() ? clinicContactPhone.trim() : null,
         city: city.trim(),
         area: area.trim(),
         pinCode: pinCode.trim(),
@@ -989,6 +993,21 @@ export function DoctorDashboardPage() {
                             onChange={(e) => setConsultationFee(sanitizeDigits(e.target.value, 6))}
                           />
                         </div>
+                        <div className="field-group">
+                          <label htmlFor="edit-clinic-phone">Clinic Contact Phone</label>
+                          <input
+                            id="edit-clinic-phone"
+                            type="tel"
+                            maxLength={20}
+                            placeholder="+91 98765 43210"
+                            value={clinicContactPhone}
+                            onChange={(e) => setClinicContactPhone(e.target.value)}
+                          />
+                          <p className="field-hint">
+                            Private until booked: shown only to patients who book an appointment
+                            with you. Never displayed publicly.
+                          </p>
+                        </div>
                       </div>
 
                       <PracticeLocationPicker
@@ -1124,6 +1143,13 @@ export function DoctorDashboardPage() {
                         {savingProfile ? 'Saving...' : 'Save Profile'}
                       </button>
                     </form>
+
+                    <hr className="section-divider" />
+
+                    <ClinicPhotosManager
+                      initialPhotos={profile.clinicPhotos ?? []}
+                      disabled={profile.verificationStatus === 'SUSPENDED'}
+                    />
                   </section>
                 )}
 
