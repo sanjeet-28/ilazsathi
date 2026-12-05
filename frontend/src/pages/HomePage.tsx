@@ -4,11 +4,9 @@ import { HeroSection } from '../sections/HeroSection';
 import { SpecialitiesSection } from '../sections/SpecialitiesSection';
 import { PatientFamilySection } from '../sections/PatientFamilySection';
 import { HowItWorksSection } from '../sections/HowItWorksSection';
-import { HelpAdviceSection } from '../sections/HelpAdviceSection';
 import { AboutSection } from '../sections/AboutSection';
 import { CommunityHealthcareSection } from '../sections/CommunityHealthcareSection';
 import { HealthcareGallerySection } from '../sections/HealthcareGallerySection';
-import { TrustSection } from '../sections/TrustSection';
 import { ReviewsSection } from '../sections/ReviewsSection';
 
 export function HomePage() {
@@ -29,9 +27,7 @@ export function HomePage() {
         <HowItWorksSection />
         <CommunityHealthcareSection />
         <AboutSection />
-        <HelpAdviceSection />
         <HealthcareGallerySection />
-        <TrustSection />
         <ReviewsSection />
       </main>
     </div>
