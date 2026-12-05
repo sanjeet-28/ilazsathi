@@ -12,6 +12,7 @@ export interface DoctorCardData {
   fullName: string;
   qualification: string;
   experienceYears: number;
+  consultationFee?: string | number | null;
   city: string;
   area: string;
   pinCode: string;
@@ -174,6 +175,11 @@ export function DoctorProfileCard({
               averageRating={doctor.ratingSummary.averageRating}
               reviewCount={doctor.ratingSummary.reviewCount}
             />
+            <span className="doctor-showcase-fee">
+              {doctor.consultationFee !== null && doctor.consultationFee !== undefined
+                ? `Fee: ₹${doctor.consultationFee}`
+                : 'Fee: Consult clinic'}
+            </span>
           </div>
         </div>
       </div>
