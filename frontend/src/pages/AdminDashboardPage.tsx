@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
 import { Footer } from '../components/Footer';
@@ -469,21 +469,69 @@ export function AdminDashboardPage() {
     [convSearch, convDoctorId, convPatientId, convDateFrom, convDateTo],
   );
 
-  async function handleInspectConversation(conversationId: string, page = 1) {
+  const modScrollRef = useRef<HTMLDivElement | null>(null);
+  const [loadingOlderMod, setLoadingOlderMod] = useState(false);
+
+  function scrollModToBottom(behavior: ScrollBehavior = 'auto') {
+    const el = modScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }
+
+  async function handleInspectConversation(conversationId: string, page?: number) {
     setLoadingModMessages(true);
     setModMessagesError('');
     setModSendError('');
     try {
-      const res = await inspectAdminConversationMessagesRequest(conversationId, page);
+      const targetPage = page ?? 1;
+      let res = await inspectAdminConversationMessagesRequest(conversationId, targetPage);
+      if (page === undefined && res.pagination.totalPages > 1) {
+        res = await inspectAdminConversationMessagesRequest(
+          conversationId,
+          res.pagination.totalPages,
+        );
+      }
       setInspectedConv(res.conversation);
       setInspectedMessages(res.messages);
       setInspectedPagination(res.pagination);
+      requestAnimationFrame(() => {
+        scrollModToBottom('auto');
+      });
     } catch (err) {
       setModMessagesError(
         err instanceof ApiClientError ? err.message : 'Unable to inspect conversation.',
       );
     } finally {
       setLoadingModMessages(false);
+    }
+  }
+
+  async function handleLoadOlderModerationMessages() {
+    if (!inspectedConv || inspectedPagination.page <= 1 || loadingOlderMod) return;
+    setLoadingOlderMod(true);
+    const el = modScrollRef.current;
+    const prevScrollHeight = el?.scrollHeight ?? 0;
+    const prevScrollTop = el?.scrollTop ?? 0;
+    try {
+      const olderPage = inspectedPagination.page - 1;
+      const res = await inspectAdminConversationMessagesRequest(inspectedConv.id, olderPage);
+      setInspectedMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        const older = res.messages.filter((m) => !seen.has(m.id));
+        return [...older, ...prev];
+      });
+      setInspectedPagination(res.pagination);
+      requestAnimationFrame(() => {
+        if (el) {
+          el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight);
+        }
+      });
+    } catch (err) {
+      setModMessagesError(
+        err instanceof ApiClientError ? err.message : 'Unable to load older messages.',
+      );
+    } finally {
+      setLoadingOlderMod(false);
     }
   }
 
@@ -501,21 +549,17 @@ export function AdminDashboardPage() {
           ? crypto.randomUUID()
           : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-      await sendAdminConversationMessageRequest(inspectedConv.id, {
+      const created = await sendAdminConversationMessageRequest(inspectedConv.id, {
         body: trimmed,
         clientMessageId,
       });
       setModMessageDraft('');
-      // Reload the latest page so the newly sent admin message is visible in chronological order
-      const targetPage = Math.max(1, inspectedPagination.totalPages);
-      const refreshed = await inspectAdminConversationMessagesRequest(inspectedConv.id, targetPage);
-      if (refreshed.pagination.totalPages > targetPage) {
-        await handleInspectConversation(inspectedConv.id, refreshed.pagination.totalPages);
-      } else {
-        setInspectedConv(refreshed.conversation);
-        setInspectedMessages(refreshed.messages);
-        setInspectedPagination(refreshed.pagination);
-      }
+      setInspectedMessages((prev) =>
+        prev.some((m) => m.id === created.id) ? prev : [...prev, created],
+      );
+      requestAnimationFrame(() => {
+        scrollModToBottom('smooth');
+      });
       await loadConversations(convsPagination.page);
     } catch (err) {
       setModSendError(
@@ -1204,7 +1248,7 @@ export function AdminDashboardPage() {
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
-                              onClick={() => void handleInspectConversation(c.id, 1)}
+                              onClick={() => void handleInspectConversation(c.id)}
                             >
                               Open Chat
                             </button>
@@ -1281,39 +1325,19 @@ export function AdminDashboardPage() {
                           )}
                         </header>
 
-                        <div className="chat-messages-scroll admin-mod-chat-scroll">
-                          {inspectedPagination.totalPages > 1 && (
-                            <div className="pagination-bar">
+                        <div
+                          ref={modScrollRef}
+                          className="chat-messages-scroll admin-mod-chat-scroll"
+                        >
+                          {inspectedPagination.page > 1 && (
+                            <div className="chat-load-older-wrap">
                               <button
                                 type="button"
-                                className="btn btn-outline btn-sm"
-                                disabled={inspectedPagination.page <= 1}
-                                onClick={() =>
-                                  void handleInspectConversation(
-                                    inspectedConv.id,
-                                    inspectedPagination.page - 1,
-                                  )
-                                }
+                                className="btn btn-outline btn-pill btn-sm"
+                                disabled={loadingOlderMod}
+                                onClick={() => void handleLoadOlderModerationMessages()}
                               >
-                                Older
-                              </button>
-                              <span>
-                                Page {inspectedPagination.page} of {inspectedPagination.totalPages}
-                              </span>
-                              <button
-                                type="button"
-                                className="btn btn-outline btn-sm"
-                                disabled={
-                                  inspectedPagination.page >= inspectedPagination.totalPages
-                                }
-                                onClick={() =>
-                                  void handleInspectConversation(
-                                    inspectedConv.id,
-                                    inspectedPagination.page + 1,
-                                  )
-                                }
-                              >
-                                Newer
+                                {loadingOlderMod ? 'Loading...' : 'Load older messages'}
                               </button>
                             </div>
                           )}

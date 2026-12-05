@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { NotificationTypeIcon } from '../components/NotificationBell';
 import { useAuth } from '../context/AuthContext';
@@ -264,8 +263,6 @@ export function NotificationsPage() {
           </section>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

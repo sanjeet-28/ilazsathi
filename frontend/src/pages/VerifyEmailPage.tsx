@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
@@ -477,8 +476,6 @@ export function VerifyEmailPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

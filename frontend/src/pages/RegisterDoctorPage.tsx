@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PracticeLocationPicker } from '../components/PracticeLocationPicker';
 import { ProfilePhotoPicker } from '../components/ProfilePhotoPicker';
@@ -533,8 +532,6 @@ export function RegisterDoctorPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

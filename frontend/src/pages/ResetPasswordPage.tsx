@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { ApiClientError } from '../services/apiClient';
@@ -123,8 +122,6 @@ export function ResetPasswordPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

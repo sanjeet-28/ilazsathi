@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { DoctorProfileCard } from '../components/DoctorProfileCard';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
@@ -316,8 +315,6 @@ export function DoctorProfilePage() {
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

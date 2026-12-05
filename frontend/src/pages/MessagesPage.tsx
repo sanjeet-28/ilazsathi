@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { VerifiedBadge } from '../components/VerifiedBadge';
 import { useAuth } from '../context/AuthContext';
@@ -89,8 +88,21 @@ export function MessagesPage() {
   const [moderationNotice, setModerationNotice] = useState('');
   const [moderationBusy, setModerationBusy] = useState(false);
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
   const latestMessageAtRef = useRef<string | null>(null);
+
+  const isNearBottom = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }, []);
+
+  const scrollMessagesToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
 
   useEffect(() => {
     latestMessageAtRef.current =
@@ -123,7 +135,7 @@ export function MessagesPage() {
         }
       }
     },
-    [privacyAck],
+    [privacyAck, scrollMessagesToBottom],
   );
 
   useEffect(() => {
@@ -149,9 +161,9 @@ export function MessagesPage() {
         setConversations((prev) =>
           prev.map((c) => (c.id === res.conversation.id ? res.conversation : c)),
         );
-        setTimeout(() => {
-          threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-        }, 50);
+        requestAnimationFrame(() => {
+          scrollMessagesToBottom('auto');
+        });
       } catch (err) {
         setActiveConv(null);
         setMessages([]);
@@ -162,7 +174,7 @@ export function MessagesPage() {
         setLoadingThread(false);
       }
     },
-    [privacyAck],
+    [privacyAck, scrollMessagesToBottom],
   );
 
   useEffect(() => {
@@ -189,14 +201,17 @@ export function MessagesPage() {
           setActiveConv(res.conversation);
           if (after) {
             if (res.messages.length > 0) {
+              const shouldStick = isNearBottom();
               setMessages((prev) => {
                 const seen = new Set(prev.map((m) => m.id));
                 const additions = res.messages.filter((m) => !seen.has(m.id));
                 return additions.length > 0 ? [...prev, ...additions] : prev;
               });
-              setTimeout(() => {
-                threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-              }, 50);
+              if (shouldStick) {
+                requestAnimationFrame(() => {
+                  scrollMessagesToBottom('smooth');
+                });
+              }
             }
           } else if (res.messages.length > 0) {
             setMessages(res.messages);
@@ -207,11 +222,14 @@ export function MessagesPage() {
       }
     }, 4000);
     return () => clearInterval(interval);
-  }, [privacyAck, conversationId, searchText, loadConversations]);
+  }, [privacyAck, conversationId, searchText, loadConversations, isNearBottom, scrollMessagesToBottom]);
 
   async function handleLoadOlder() {
     if (!conversationId || msgPage >= msgTotalPages || loadingOlder) return;
     setLoadingOlder(true);
+    const el = scrollContainerRef.current;
+    const prevScrollHeight = el?.scrollHeight ?? 0;
+    const prevScrollTop = el?.scrollTop ?? 0;
     try {
       const nextPage = msgPage + 1;
       const res = await getConversationMessagesRequest(conversationId, {
@@ -226,6 +244,11 @@ export function MessagesPage() {
       });
       setMsgPage(res.pagination.page);
       setMsgTotalPages(res.pagination.totalPages);
+      requestAnimationFrame(() => {
+        if (el) {
+          el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight);
+        }
+      });
     } catch {
       // ignore
     } finally {
@@ -249,9 +272,9 @@ export function MessagesPage() {
       setDraft('');
       setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
       void loadConversations(searchText, true);
-      setTimeout(() => {
-        threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 30);
+      requestAnimationFrame(() => {
+        scrollMessagesToBottom('smooth');
+      });
     } catch (err) {
       setSendError(
         err instanceof ApiClientError ? err.message : 'Unable to send message. Please try again.',
@@ -558,7 +581,7 @@ export function MessagesPage() {
                       </div>
                     )}
 
-                    <div className="chat-messages-scroll">
+                    <div ref={scrollContainerRef} className="chat-messages-scroll">
                       {msgPage < msgTotalPages && (
                         <div className="chat-load-older-wrap">
                           <button
@@ -656,8 +679,6 @@ export function MessagesPage() {
           )}
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

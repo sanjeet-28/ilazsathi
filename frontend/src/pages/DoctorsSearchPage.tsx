@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { DoctorProfileCard } from '../components/DoctorProfileCard';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { HealthcareImage } from '../components/HealthcareImage';
 import { LocationAutocompleteInput } from '../components/LocationAutocompleteInput';
@@ -558,8 +557,6 @@ export function DoctorsSearchPage() {
           </div>
         </section>
       </main>
-
-      <Footer />
     </div>
   );
 }

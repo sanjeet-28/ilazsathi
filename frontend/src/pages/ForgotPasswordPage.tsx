@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { ApiClientError } from '../services/apiClient';
 import { forgotPasswordRequest } from '../services/authService';
@@ -86,8 +85,6 @@ export function ForgotPasswordPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

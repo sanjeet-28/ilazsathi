@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router';
 import { Header } from '../components/Header';
-import { Footer } from '../components/Footer';
 import { HeroSection } from '../sections/HeroSection';
 import { SpecialitiesSection } from '../sections/SpecialitiesSection';
 import { PatientFamilySection } from '../sections/PatientFamilySection';
@@ -35,8 +34,6 @@ export function HomePage() {
         <TrustSection />
         <ReviewsSection />
       </main>
-
-      <Footer />
     </div>
   );
 }

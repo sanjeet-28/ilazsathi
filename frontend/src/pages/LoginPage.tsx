@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { useAuth } from '../context/AuthContext';
@@ -135,8 +134,6 @@ export function LoginPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }

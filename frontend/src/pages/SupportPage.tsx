@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
@@ -488,8 +487,6 @@ export function SupportPage() {
           </div>
         </div>
       </main>
-
-      <Footer />
     </div>
   );
 }
