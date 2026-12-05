@@ -246,6 +246,15 @@ Environment: Node.js v25.2.1 | npm 11.6.2 | MySQL 8.0.44 (`ilazsathi_db`, unmodi
 - **Hidden Technical UI & Concise Attribution (`PracticeLocationPicker.tsx`, `LocationAutocompleteInput.tsx`, `locationService.ts`, `App.css`)**: Removed doctor-facing GPS detection/retry buttons, raw latitude/longitude display, coordinate ready badges, coordinate-clearing buttons, and verbose `"Location data © OpenStreetMap contributors via Photon"` text; replaced with a small clickable `© OpenStreetMap` link to `https://www.openstreetmap.org/copyright`.
 - **Verification**: `51/51` backend tests, `6/6` frontend tests (including `practiceLocationHelpers.test.ts`), and backend & frontend `typecheck` and `build` all passed.
 
+### Local Frontend Test Fixtures (Complete)
+- **Fixture Seed & Cleanup Scripts (`backend/src/scripts/seed-local-fixtures.ts`, `backend/src/scripts/cleanup-local-fixtures.ts`)**: Added idempotent, local-only scripts guarded by `ENABLE_LOCAL_TEST_FIXTURES=true`, `NODE_ENV=development`, and `localhost`/`127.0.0.1` + `ilazsathi_db` checks, reading the shared password from `LOCAL_FIXTURE_PASSWORD` and hashing with Argon2id without storing plaintext passwords in source or Git.
+- **Seeded 12 Synthetic Accounts in Local `ilazsathi_db`**:
+  - `dr1@g.com`–`dr8@g.com`: `ACTIVE`, email-verified, `APPROVED` with synthetic `DoctorVerificationReview` + `AdminActivityLog` records referencing the existing admin (`dr1`–`dr3` clustered in Hauz Khas `110016` within 5 km; `dr4`–`dr8` across Saket, Connaught Place, Lajpat Nagar, Karol Bagh, and Dwarka).
+  - `dr9@g.com`–`dr10@g.com`: `ACTIVE`, email-verified, `PENDING` (Rohini, Vasant Kunj).
+  - All 8 database specialities represented across the 10 doctors; realistic `DoctorAvailability` schedules created for all 10; 0 fake documents, appointments, reviews, or verification emails.
+  - `p1@g.com` & `p2@g.com`: `ACTIVE`, email-verified `PATIENT` accounts with unique synthetic `+91` phone numbers.
+- **Verification**: Verified all 12 accounts, idempotency on re-run, 5 km Hauz Khas search (`dr1`–`dr3` at 0–0.1 km with exact coordinates hidden), and `51/51` backend tests + `tsc --noEmit`.
+
 ---
 
 ## Current Project Status
